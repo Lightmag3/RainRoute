@@ -68,6 +68,11 @@ fun ResultsScreen(
                         }
                     }
                 }
+                // Under the list: where the rain numbers come from.
+                val credit = routes.firstNotNullOfOrNull { it.rainSource }
+                if (credit != null) {
+                    item { RainCredit(credit) }
+                }
             }
         }
     }

@@ -1,26 +1,42 @@
 package com.example.rainroute
 
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
-import com.example.rainroute.data.LiveRainRouteRepository
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.ui.theme.RainRouteTheme
 
 class MainActivity : ComponentActivity() {
 
-    // Real routes and rain analysis. Use FakeRainRouteRepository() for offline mock data.
-    private val repository: RainRouteRepository by lazy {
-        LiveRainRouteRepository(this, BuildConfig.KAKAO_REST_API_KEY, BuildConfig.KMA_API_KEY)
+    // Kept by the Application for the whole app process (see RainRouteApplication).
+    private val repository: RainRouteRepository
+        get() = (application as RainRouteApplication).repository
+
+    // Without the local network permission every search fails as if the server were down,
+    // so a refusal is explained.
+    private val localNetworkRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(
+                this,
+                "로컬 네트워크 권한이 없어서 경로 서버에 연결할 수 없습니다. 설정에서 이 앱의 로컬 네트워크 권한을 허용해 주세요.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestDebugNetworkPermission()
         enableEdgeToEdge()
         setContent {
             RainRouteTheme {
@@ -32,5 +48,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    // The screen handles dark mode itself (configChanges in the manifest) instead of being made
+    // again, so the status and navigation bar icons are set again for the new theme here.
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
+    }
+
+    // A debug build talks to the route server on the developer's machine over plain HTTP.
+    // From Android 17 (API 37) that needs the local network permission.
+    private fun requestDebugNetworkPermission() {
+        if (!BuildConfig.DEBUG || Build.VERSION.SDK_INT < 37) return
+        if (checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED) return
+        val url = BuildConfig.RAINROUTE_BACKEND_URL.trim()
+        if (url.startsWith("http://", ignoreCase = true)) {
+            localNetworkRequest.launch(LOCAL_NETWORK_PERMISSION)
+        }
+    }
+
+    private companion object {
+        const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
     }
 }

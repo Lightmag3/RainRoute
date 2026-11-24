@@ -74,7 +74,11 @@ data class Route(
     val peakRainRate: Double? = null,
     // The rain on this route as one number for rankRoutes: more and heavier rain counts
     // more. Null when the rain could not be estimated.
-    val rainScore: Double? = null
+    val rainScore: Double? = null,
+    // Where the rain numbers come from, credited under them on the screen ("비 정보: …").
+    // Since 18 September 2026 the 기상법 requires KMA's data, and what is made from it, to
+    // be credited on the screen that shows it. Null when the rain could not be estimated.
+    val rainSource: String? = null
 )
 
 data class SearchRequest(

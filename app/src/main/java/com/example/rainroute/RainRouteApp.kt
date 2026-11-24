@@ -121,8 +121,10 @@ fun RainRouteApp(
     }
 
     fun loadSavedRoutes() {
+        val owner = username
         scope.launch {
-            savedRoutes = repository.getSavedRoutes(username)
+            val routes = repository.getSavedRoutes(owner)
+            if (username == owner) savedRoutes = routes
         }
     }
 
@@ -171,6 +173,7 @@ fun RainRouteApp(
 
     fun logOut() {
         // Back to a guest. The profile screen stays open and now offers to log in.
+        repository.logout()
         username = ""
         savedRoutes = listOf()
         rainAvoidance = Preferences().rainAvoidance
@@ -178,9 +181,10 @@ fun RainRouteApp(
 
     fun changeRainAvoidance(level: RainAvoidance) {
         rainAvoidance = level
-        if (username.isNotEmpty()) {
+        val owner = username
+        if (owner.isNotEmpty()) {
             scope.launch {
-                repository.savePreferences(username, Preferences(level))
+                repository.savePreferences(owner, Preferences(level))
             }
         }
     }
@@ -372,11 +376,14 @@ fun RainRouteApp(
                                             route = route,
                                             canSave = username.isNotEmpty(),
                                             onSave = { name ->
+                                                val owner = username
                                                 scope.launch {
-                                                    repository.saveRoute(username, name, currentRequest, route)
-                                                    // The list behind 뒤로 (or 저장) shows it straight away.
-                                                    savedRoutes = repository.getSavedRoutes(username)
-                                                    Toast.makeText(context, "경로를 저장했습니다", Toast.LENGTH_SHORT).show()
+                                                    repository.saveRoute(owner, name, currentRequest, route)
+                                                    val routes = repository.getSavedRoutes(owner)
+                                                    if (username == owner) {
+                                                        savedRoutes = routes
+                                                        Toast.makeText(context, "경로를 저장했습니다", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }
                                             },
                                             // Comes back to this route after logging in, so it can be saved.
@@ -395,15 +402,19 @@ fun RainRouteApp(
                                         screen = Screen.DETAIL
                                     },
                                     onRename = { saved, newName ->
+                                        val owner = username
                                         scope.launch {
-                                            repository.renameSavedRoute(saved.id, newName)
-                                            savedRoutes = repository.getSavedRoutes(username)
+                                            repository.renameSavedRoute(owner, saved.id, newName)
+                                            val routes = repository.getSavedRoutes(owner)
+                                            if (username == owner) savedRoutes = routes
                                         }
                                     },
                                     onDelete = { saved ->
+                                        val owner = username
                                         scope.launch {
-                                            repository.deleteSavedRoute(saved.id)
-                                            savedRoutes = repository.getSavedRoutes(username)
+                                            repository.deleteSavedRoute(owner, saved.id)
+                                            val routes = repository.getSavedRoutes(owner)
+                                            if (username == owner) savedRoutes = routes
                                         }
                                     },
                                     onBack = { goBack() }

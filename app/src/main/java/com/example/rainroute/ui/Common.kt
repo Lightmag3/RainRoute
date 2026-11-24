@@ -2,6 +2,7 @@ package com.example.rainroute.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,18 @@ fun ScreenHeader(title: String?, onBack: (() -> Unit)? = null) {
         }
         if (title != null) Text(title)
     }
+}
+
+// Where the rain numbers on a screen come from, one line under them like the OpenStreetMap
+// credit, e.g. "비 정보: 기상청 레이더 자료를 재가공". KMA's data has to be credited on the
+// screen that shows it.
+@Composable
+fun RainCredit(source: String) {
+    Text(
+        "비 정보: $source",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 // The colours of the parts of a route, on the map and in the list of its steps.

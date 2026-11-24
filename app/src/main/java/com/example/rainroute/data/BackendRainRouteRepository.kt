@@ -1,0 +1,114 @@
+package com.example.rainroute.data
+
+import android.content.Context
+import com.example.rainroute.data.rain.RainRouteException
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
+
+// Routes and place suggestions come from the route server (github.com/kyjae/rainroute-backend,
+// /api/mad/*); accounts, preferences and saved routes stay on the phone.
+internal class BackendRainRouteRepository(
+    context: Context,
+    private val backendUrl: String,
+    private val local: LocalRainRouteStore = LocalRainRouteStore(context.applicationContext)
+) : RainRouteRepository {
+    private val storageDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    override suspend fun suggestPlaces(query: String): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
+        val text = query.trim()
+        if (text.length !in 1..100) return@withContext emptyList()
+        val encoded = URLEncoder.encode(text, Charsets.UTF_8.name())
+        try {
+            RainRouteJson.places(call("/api/mad/places?q=$encoded", timeoutMillis = 12000))
+        } catch (_: RainRouteException) {
+            emptyList()
+        } catch (_: JSONException) {
+            emptyList()
+        }
+    }
+
+    override suspend fun findRoutes(request: SearchRequest): List<Route> = withContext(Dispatchers.IO) {
+        try {
+            RainRouteJson.routes(call("/api/mad/routes", RainRouteJson.request(request), timeoutMillis = 180000))
+        } catch (_: JSONException) {
+            throw RainRouteException("경로 서버의 응답을 읽을 수 없습니다.")
+        }
+    }
+
+    override suspend fun login(username: String, password: String) = withContext(storageDispatcher) {
+        local.login(username, password)
+    }
+
+    override suspend fun register(username: String, password: String) = withContext(storageDispatcher) {
+        local.register(username, password)
+    }
+
+    override fun logout() = local.logout()
+
+    override suspend fun getPreferences(username: String) = withContext(storageDispatcher) {
+        local.getPreferences(username)
+    }
+
+    override suspend fun savePreferences(username: String, preferences: Preferences) = withContext(storageDispatcher) {
+        local.savePreferences(username, preferences)
+    }
+
+    override suspend fun getSavedRoutes(username: String) = withContext(storageDispatcher) {
+        local.getSavedRoutes(username)
+    }
+
+    override suspend fun saveRoute(username: String, name: String, request: SearchRequest, route: Route) =
+        withContext(storageDispatcher) { local.saveRoute(username, name, request, route) }
+
+    override suspend fun renameSavedRoute(username: String, id: Int, newName: String) =
+        withContext(storageDispatcher) { local.renameSavedRoute(username, id, newName) }
+
+    override suspend fun deleteSavedRoute(username: String, id: Int) =
+        withContext(storageDispatcher) { local.deleteSavedRoute(username, id) }
+
+    private fun call(path: String, body: JSONObject? = null, timeoutMillis: Int): JSONObject {
+        if (backendUrl.isBlank()) throw RainRouteException("RAINROUTE_BACKEND_URL에 경로 서버 주소를 설정해 주세요.")
+        val root = try {
+            URI.create(backendUrl.trim().trimEnd('/'))
+        } catch (_: IllegalArgumentException) {
+            throw RainRouteException("경로 서버 주소 형식을 확인해 주세요.")
+        }
+        if (root.scheme !in setOf("http", "https") || root.host == null ||
+            root.userInfo != null || root.query != null || root.fragment != null
+        ) {
+            throw RainRouteException("경로 서버 주소 형식을 확인해 주세요.")
+        }
+        try {
+            val connection = URI.create("$root$path").toURL().openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 5000
+                connection.readTimeout = timeoutMillis
+                connection.instanceFollowRedirects = false
+                connection.setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    connection.requestMethod = "POST"
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val status = connection.responseCode
+                if (status !in 200..299) {
+                    val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?.let { runCatching { JSONObject(it).getString("detail") }.getOrNull() }
+                    throw RainRouteException(message ?: "경로 서버 요청에 실패했습니다. (HTTP $status)")
+                }
+                return connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: IOException) {
+            throw RainRouteException("경로 서버에 연결할 수 없습니다. 서버 실행 상태와 주소를 확인해 주세요.")
+        }
+    }
+}

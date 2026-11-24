@@ -6,46 +6,10 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// Internal models of the rain analysis engine.
-// Ported from https://github.com/froglike6/rainroute (android/app/.../core).
+// The rain analysis runs on the route server (github.com/kyjae/rainroute-backend). What is
+// left here: a position, the error the screens show, and the line helpers the mock data uses.
 
 data class Point(val lat: Double, val lon: Double)
-
-data class Place(val id: String, val name: String, val address: String, val point: Point)
-
-// outdoor = the traveller can get rained on during this leg.
-enum class LegMode(val outdoor: Boolean) {
-    WALK(true),
-    BUS(false),
-    SUBWAY(false),
-    INDOOR(false),
-    WAIT(true),          // waiting at a bus stop
-    STATION_WAIT(false)  // waiting inside a subway station
-}
-
-data class RouteLeg(
-    val label: String,
-    val mode: LegMode,
-    val seconds: Double,
-    val geometry: List<Point>,
-    // A walk under a roof or underground (see Cover.kt). No rain is counted on it.
-    val covered: Boolean = false
-) {
-    // The traveller can get rained on during this leg.
-    val exposed get() = mode.outdoor && !covered
-}
-
-data class Journey(
-    val id: String,
-    val title: String,
-    val legs: List<RouteLeg>,
-    val distanceMeters: Double,
-    val fareWon: Int?,
-    val transfers: Int
-) {
-    val minutes get() = legs.sumOf { it.seconds } / 60.0
-    val outdoorMinutes get() = legs.filter { it.exposed }.sumOf { it.seconds } / 60.0
-}
 
 class RainRouteException(message: String) : Exception(message)
 
