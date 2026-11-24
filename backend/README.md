@@ -29,9 +29,9 @@ cd backend
 RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40 ./gradlew bootRun
 ```
 
-시각은 한국시간 기준 5분 단위입니다. 최초 재생에서 지정된 관측과 5분 전 관측을 받아 별도 캐시에 저장합니다. `GET /api/mad/radar?replay=true`로 그 관측을 표시하고, 경로 요청에 `"radar_replay": true`를 보내면 관측 10분 뒤를 기준으로 강수 노출을 계산합니다. 결과에 `radar_replay_at`으로 원래 관측시각을 표시합니다. 일반 경로 요청은 현재 관측을 사용합니다.
+시각은 한국시간 기준 5분 단위입니다. `GET /api/mad/radar?replay=true`는 지정된 관측 한 장을 표시합니다. 경로 요청에 `"radar_replay": true`를 보내면 직전 5분 관측도 사용해 관측 10분 뒤를 기준으로 강수 노출을 계산합니다. 재생 관측은 별도의 캐시에 저장하고 결과에 `radar_replay_at`으로 원래 관측시각을 표시합니다. 일반 경로 요청은 현재 관측을 사용합니다.
 
-이미 확보한 응답을 사용하려면 `RAINROUTE_RADAR_REPLAY_SOURCE_DIR`에 파일이 있는 디렉터리를 지정합니다. 위 시각에는 `hsr-202611181135.bin`과 `hsr-202611181140.bin`이 필요합니다. 파일은 API허브 HSR 수치조회 `qcd=MSK&disp=B` 응답 형식이며, 최초 재생 뒤 압축 캐시에서도 읽을 수 있습니다.
+이미 확보한 응답을 사용하려면 `RAINROUTE_RADAR_REPLAY_SOURCE_DIR`에 파일이 있는 디렉터리를 지정합니다. 위 시각의 미리보기에는 `hsr-202611181140.bin`, 경로 계산에는 `hsr-202611181135.bin`도 필요합니다. 파일은 API허브 HSR 수치조회 `qcd=MSK&disp=B` 응답 형식이며, 최초 재생 뒤 압축 캐시에서도 읽을 수 있습니다.
 
 ## 테스트와 데이터 출처
 

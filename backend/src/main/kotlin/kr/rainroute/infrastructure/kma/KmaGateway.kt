@@ -41,6 +41,7 @@ class KmaGateway(
     private var liveObservation: HsrGrid? = null
     private var liveBefore: HsrGrid? = null
     private var liveForecast: RadarForecast? = null
+    private var replayObservation: HsrGrid? = null
     private var replayForecast: RadarForecast? = null
 
     @JvmOverloads
@@ -69,7 +70,15 @@ class KmaGateway(
     }
 
     fun observation(replay: Boolean): HsrGrid {
-        if (replay) return load(replay = true).grid
+        if (replay) return synchronized(replayLock) {
+            replayForecast?.grid ?: replayObservation ?: run {
+                val at = replayObservationTime()
+                replayFrame(at).also {
+                    replayObservation = it
+                    disk.keepPair(RadarCacheKind.REPLAY, at.minusSeconds(300), at)
+                }
+            }
+        }
         return synchronized(liveLock) {
             val latest = latestObservation(clock.instant())
             try {
@@ -86,15 +95,20 @@ class KmaGateway(
     }
 
     private fun loadReplay(): RadarForecast {
+        val latest = replayObservationTime()
+        val before = replayFrame(latest.minusSeconds(300))
+        val after = replayObservation ?: replayFrame(latest)
+        val forecast = forecast(before, after)
+        disk.keepPair(RadarCacheKind.REPLAY, before.time, after.time)
+        return forecast
+    }
+
+    private fun replayObservationTime(): Instant {
         val latest = replayAt ?: throw ApiException(404, "radar_replay_unavailable", "서버에 저장된 재생 레이더가 설정되지 않았습니다.")
         if (latest.isAfter(clock.instant())) {
             throw ApiException(409, "radar_replay_in_future", "재생 관측시각이 아직 지나지 않았습니다.")
         }
-        val before = replayFrame(latest.minusSeconds(300))
-        val after = replayFrame(latest)
-        val forecast = forecast(before, after)
-        disk.keepPair(RadarCacheKind.REPLAY, before.time, after.time)
-        return forecast
+        return latest
     }
 
     private fun liveFrame(at: Instant): HsrGrid =
