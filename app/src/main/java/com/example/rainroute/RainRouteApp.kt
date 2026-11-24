@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.Preferences
+import com.example.rainroute.data.BackendRainRouteRepository
 import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.Route
@@ -33,6 +35,7 @@ import com.example.rainroute.data.rankRoutes
 import com.example.rainroute.ui.LoginScreen
 import com.example.rainroute.ui.PanelHandle
 import com.example.rainroute.ui.ProfileScreen
+import com.example.rainroute.ui.RadarControl
 import com.example.rainroute.ui.ResultsScreen
 import com.example.rainroute.ui.RouteDetailScreen
 import com.example.rainroute.ui.SavedRoutesScreen
@@ -58,6 +61,7 @@ fun RainRouteApp(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var radarReplay by remember(repository) { mutableStateOf(false) }
 
     // The app opens on the map with the panel folded away. `screen` is what the panel
     // shows when it is open; folding the panel does not forget it.
@@ -121,8 +125,10 @@ fun RainRouteApp(
     }
 
     fun loadSavedRoutes() {
+        val owner = username
         scope.launch {
-            savedRoutes = repository.getSavedRoutes(username)
+            val routes = repository.getSavedRoutes(owner)
+            if (username == owner) savedRoutes = routes
         }
     }
 
@@ -171,6 +177,7 @@ fun RainRouteApp(
 
     fun logOut() {
         // Back to a guest. The profile screen stays open and now offers to log in.
+        repository.logout()
         username = ""
         savedRoutes = listOf()
         rainAvoidance = Preferences().rainAvoidance
@@ -178,9 +185,10 @@ fun RainRouteApp(
 
     fun changeRainAvoidance(level: RainAvoidance) {
         rainAvoidance = level
-        if (username.isNotEmpty()) {
+        val owner = username
+        if (owner.isNotEmpty()) {
             scope.launch {
-                repository.savePreferences(username, Preferences(level))
+                repository.savePreferences(owner, Preferences(level))
             }
         }
     }
@@ -194,7 +202,8 @@ fun RainRouteApp(
             departure = form.departure?.takeIf { it.isAfter(seoulNow()) },
             rainAvoidance = rainAvoidance,
             originPoint = form.originPoint,
-            destinationPoint = form.destinationPoint
+            destinationPoint = form.destinationPoint,
+            radarReplay = radarReplay
         )
         request = newRequest
         screen = Screen.RESULTS
@@ -306,6 +315,14 @@ fun RainRouteApp(
 
         // The profile and the login screen are pages of their own that cover the map.
         val accountPage = panelOpen && (screen == Screen.PROFILE || screen == Screen.LOGIN)
+        if (!accountPage && repository is BackendRainRouteRepository) {
+            RadarControl(
+                replay = radarReplay,
+                onReplayChange = { radarReplay = it },
+                load = repository::radarPreview,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+            )
+        }
 
         if (!accountPage) Column(
             modifier = Modifier
@@ -372,11 +389,14 @@ fun RainRouteApp(
                                             route = route,
                                             canSave = username.isNotEmpty(),
                                             onSave = { name ->
+                                                val owner = username
                                                 scope.launch {
-                                                    repository.saveRoute(username, name, currentRequest, route)
-                                                    // The list behind 뒤로 (or 저장) shows it straight away.
-                                                    savedRoutes = repository.getSavedRoutes(username)
-                                                    Toast.makeText(context, "경로를 저장했습니다", Toast.LENGTH_SHORT).show()
+                                                    repository.saveRoute(owner, name, currentRequest, route)
+                                                    val routes = repository.getSavedRoutes(owner)
+                                                    if (username == owner) {
+                                                        savedRoutes = routes
+                                                        Toast.makeText(context, "경로를 저장했습니다", Toast.LENGTH_SHORT).show()
+                                                    }
                                                 }
                                             },
                                             // Comes back to this route after logging in, so it can be saved.
@@ -395,15 +415,19 @@ fun RainRouteApp(
                                         screen = Screen.DETAIL
                                     },
                                     onRename = { saved, newName ->
+                                        val owner = username
                                         scope.launch {
-                                            repository.renameSavedRoute(saved.id, newName)
-                                            savedRoutes = repository.getSavedRoutes(username)
+                                            repository.renameSavedRoute(owner, saved.id, newName)
+                                            val routes = repository.getSavedRoutes(owner)
+                                            if (username == owner) savedRoutes = routes
                                         }
                                     },
                                     onDelete = { saved ->
+                                        val owner = username
                                         scope.launch {
-                                            repository.deleteSavedRoute(saved.id)
-                                            savedRoutes = repository.getSavedRoutes(username)
+                                            repository.deleteSavedRoute(owner, saved.id)
+                                            val routes = repository.getSavedRoutes(owner)
+                                            if (username == owner) savedRoutes = routes
                                         }
                                     },
                                     onBack = { goBack() }

@@ -2,6 +2,7 @@ package com.example.rainroute.ui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +37,18 @@ fun ScreenHeader(title: String?, onBack: (() -> Unit)? = null) {
     }
 }
 
+// Where the rain numbers on a screen come from, one line under them like the OpenStreetMap
+// credit, e.g. "비 정보: 기상청 레이더 자료를 재가공". KMA's data has to be credited on the
+// screen that shows it.
+@Composable
+fun RainCredit(source: String) {
+    Text(
+        "비 정보: $source",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
 // The colours of the parts of a route, on the map and in the list of its steps.
 val SUBWAY_COLOR = Color(0xFF1E5BC6)
 val BUS_COLOR = Color(0xFF2E9E44)
@@ -64,6 +77,7 @@ fun routeSummary(route: Route): String {
         else -> "비 ${durationLabel(route.rainMinutes)}"
     }
     val parts = mutableListOf(durationLabel(route.totalMinutes), rain)
+    route.radarReplayAt?.let { parts.add("레이더 재생 ${radarTimeLabel(it)}") }
     // A walk is free, and the fare is 0 when the provider did not give one.
     if (route.fare > 0) parts.add("${"%,d".format(Locale.KOREA, route.fare)}원")
     parts.add(if (route.transfers > 0) "환승 ${route.transfers}회" else "환승 없음")

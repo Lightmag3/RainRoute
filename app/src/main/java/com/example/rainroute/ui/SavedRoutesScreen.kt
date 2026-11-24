@@ -67,6 +67,11 @@ fun SavedRoutesScreen(
                         }
                     }
                 }
+                // Under the list: where the rain numbers come from.
+                val credit = savedRoutes.firstNotNullOfOrNull { it.route.rainSource }
+                if (credit != null) {
+                    item { RainCredit(credit) }
+                }
             }
         }
     }

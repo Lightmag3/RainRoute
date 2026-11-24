@@ -93,8 +93,13 @@ class AppFlowTest {
         return compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
+    // How long to wait for the screen to change. In a Compose test the mock's delays run on
+    // the test clock, one frame at a time, so an emulator that draws without the GPU needs
+    // several seconds for the 0.8-second mock search. The wait ends as soon as the screen is ready.
+    private val WAIT_MILLIS = 10_000L
+
     private fun waitFor(text: String) {
-        compose.waitUntil(5_000) { isShown(text) }
+        compose.waitUntil(WAIT_MILLIS) { isShown(text) }
     }
 
     // Scrolls the list in the panel until the given text is on screen.
@@ -200,7 +205,7 @@ class AppFlowTest {
         compose.onNodeWithText("강남역 2호선").performClick()
         compose.onNodeWithText("도착지").assertTextContains("강남역 2호선")
         // The list closes once a place is chosen.
-        compose.waitUntil(5_000) { !isShown("강남구청") }
+        compose.waitUntil(WAIT_MILLIS) { !isShown("강남구청") }
     }
 
     @Test
@@ -304,6 +309,19 @@ class AppFlowTest {
     }
 
     @Test
+    fun theRainNumbersSayWhereTheyComeFrom() {
+        // One line under the list and under the steps. The mock's numbers are made up, and
+        // the line says so; a real search credits KMA's radar there.
+        searchAndOpenBestRoute()
+        scrollTo("비 정보: 예시 데이터")
+        compose.onNodeWithText("비 정보: 예시 데이터").assertIsDisplayed()
+
+        button("뒤로").performClick()
+        scrollTo("비 정보: 예시 데이터")
+        compose.onNodeWithText("비 정보: 예시 데이터").assertIsDisplayed()
+    }
+
+    @Test
     fun foldingThePanelKeepsTheRouteAndTheTopButtonBringsItBack() {
         searchAndOpenBestRoute()
         compose.onNodeWithContentDescription("패널 접기").performClick()
@@ -325,7 +343,7 @@ class AppFlowTest {
         logIn("demo", "1234")
 
         // Back on the same route, which can now be saved.
-        compose.waitUntil(5_000) { isShown("집에서 7016번 버스") }
+        compose.waitUntil(WAIT_MILLIS) { isShown("집에서 7016번 버스") }
         scrollTo("경로 저장")
         button("경로 저장").performClick()
 
@@ -453,7 +471,7 @@ class AppFlowTest {
         // A new search with the new setting gives the same order.
         button("뒤로").performClick()
         button("경로 찾기").performScrollTo().performClick()
-        compose.waitUntil(5_000) { repository.lastSearch!!.rainAvoidance == RainAvoidance.VERY_LOW }
+        compose.waitUntil(WAIT_MILLIS) { repository.lastSearch!!.rainAvoidance == RainAvoidance.VERY_LOW }
         waitFor(bestRoute)
         compose.onNode(hasText("추천 경로") and hasText("건물 통과 지름길")).assertExists()
 

@@ -165,8 +165,12 @@ class FakeRainRouteRepository(
 
         // Simple placeholder rain score. The real one comes from the rain analysis part;
         // like it, heavier rain counts more than light rain.
+        // The credit under the rain numbers says they are made up.
         val scored = routes.map { route ->
-            route.copy(rainScore = route.rainMinutes?.let { it * (1 + (route.peakRainRate ?: 0.0) / 10) })
+            route.copy(
+                rainScore = route.rainMinutes?.let { it * (1 + (route.peakRainRate ?: 0.0) / 10) },
+                rainSource = route.rainMinutes?.let { "예시 데이터" }
+            )
         }
         // The mock routes have no real coordinates. So that they can still be drawn on
         // the map, each one gets a made-up line between the two places (Heukseok station
@@ -223,14 +227,16 @@ class FakeRainRouteRepository(
         savedRouteOwners[id] = username
     }
 
-    override suspend fun renameSavedRoute(id: Int, newName: String) {
-        val index = savedRoutes.indexOfFirst { it.id == id }
+    // Only the owner's routes can be renamed or deleted, as in LocalRainRouteStore.
+    override suspend fun renameSavedRoute(username: String, id: Int, newName: String) {
+        val index = savedRoutes.indexOfFirst { it.id == id && savedRouteOwners[id] == username }
         if (index != -1) {
             savedRoutes[index] = savedRoutes[index].copy(name = newName)
         }
     }
 
-    override suspend fun deleteSavedRoute(id: Int) {
+    override suspend fun deleteSavedRoute(username: String, id: Int) {
+        if (savedRouteOwners[id] != username) return
         savedRoutes.removeAll { it.id == id }
         savedRouteOwners.remove(id)
     }

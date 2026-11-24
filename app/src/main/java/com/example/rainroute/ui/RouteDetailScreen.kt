@@ -103,6 +103,10 @@ fun RouteDetailScreen(
             }
         }
 
+        val rainSource = route.rainSource
+        if (rainSource != null) {
+            item { RainCredit(rainSource) }
+        }
         if (coveredMinutes > 0) {
             item {
                 // The covered walkways come partly from OpenStreetMap, which asks to be named.
