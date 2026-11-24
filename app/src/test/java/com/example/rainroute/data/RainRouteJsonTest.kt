@@ -74,6 +74,7 @@ class RainRouteJsonTest {
         // Unknown rain stays unknown: no numbers, no credit, and the reason.
         assertNull(unknown.rainMinutes)
         assertNull(unknown.rainScore)
+        assertNull(unknown.rainProbability)
         assertNull(unknown.rainSource)
         assertNull(unknown.segments.single().rainMinutes)
         assertEquals("레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다.", unknown.note)
@@ -84,6 +85,16 @@ class RainRouteJsonTest {
         val answer = JSONObject(serverAnswer)
         answer.getJSONArray("routes").getJSONObject(0).put("rain_source", "기상청 레이더 자료(11월 18일 기록)를 재가공")
         assertEquals("기상청 레이더 자료(11월 18일 기록)를 재가공", RainRouteJson.routes(answer).first().rainSource)
+    }
+
+    @Test
+    fun calibratedProbabilitySurvivesSavingAndOutOfRangeValuesAreOmitted() {
+        val routeJson = JSONObject(serverAnswer).getJSONArray("routes").getJSONObject(0)
+        assertNull(RainRouteJson.route(routeJson).rainProbability)
+        val route = RainRouteJson.route(routeJson.put("rain_probability", 0.7))
+        assertEquals(0.7, route.rainProbability!!, 0.0)
+        assertEquals(route, RainRouteJson.route(RainRouteJson.route(route)))
+        assertNull(RainRouteJson.route(routeJson.put("rain_probability", 1.01)).rainProbability)
     }
 
     @Test

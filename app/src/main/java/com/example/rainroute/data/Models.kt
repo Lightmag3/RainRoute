@@ -81,6 +81,7 @@ data class Route(
     // be credited on the screen that shows it. Null when the rain could not be estimated.
     val rainSource: String? = null,
     val radarReplayAt: Instant? = null,
+    val rainProbability: Double? = null,
 )
 
 data class SearchRequest(

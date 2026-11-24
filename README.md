@@ -74,6 +74,8 @@ Tap **레이더** in the lower-right corner to see the latest Seoul-area KMA obs
 
 To enable **과거 관측 재생** in a debug build, run the route server with `RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40` or another supported five-minute Seoul observation time. Selecting replay applies the recorded radar to subsequent route searches and labels the results with the original observation time. Select **현재 관측** to return to live weather. The app uses the route server's cache and credentials.
 
+The route server can compare routes using the expected rain exposure across several radar motion scenarios. If it sends a calibrated `rain_probability`, the route card and detail show **비 맞을 확률 …% (RainRoute 추정)** for rain encountered outdoors during the trip.
+
 ## Tests
 
 ```sh
