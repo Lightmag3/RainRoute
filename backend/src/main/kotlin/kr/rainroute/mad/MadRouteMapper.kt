@@ -98,7 +98,7 @@ internal fun journeyToRoute(
         transfers = journey.transfers,
         segments = segments,
         note = note,
-        peakRainRate = rain?.legPeakRates?.maxOrNull() ?: rain?.let { 0.0 },
+        peakRainRate = rain?.peakRainRate,
         rainScore = if (rain == null) null else rainScore,
         rainSource = rain?.let { "기상청 「레이더 강수량(HSR)」을 RainRoute 팀이 재가공" },
     )

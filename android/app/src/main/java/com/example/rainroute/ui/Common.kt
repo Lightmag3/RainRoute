@@ -77,6 +77,9 @@ fun routeSummary(route: Route): String {
         else -> "비 ${durationLabel(route.rainMinutes)}"
     }
     val parts = mutableListOf(durationLabel(route.totalMinutes), rain)
+    route.rainProbability?.takeIf { route.rainMinutes != null }?.let {
+        parts.add("비 맞을 확률 ${(it * 100).roundToInt()}% (RainRoute 추정)")
+    }
     route.radarReplayAt?.let { parts.add("레이더 재생 ${radarTimeLabel(it)}") }
     // A walk is free, and the fare is 0 when the provider did not give one.
     if (route.fare > 0) parts.add("${"%,d".format(Locale.KOREA, route.fare)}원")

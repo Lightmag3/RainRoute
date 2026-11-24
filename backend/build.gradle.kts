@@ -37,4 +37,12 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
+tasks.register<JavaExec>("radarBacktest") {
+    group = "verification"
+    description = "Compare rain motion models against archived HSR observations."
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("kr.rainroute.radar.RadarBacktest")
+}
+
 dependencyLocking { lockAllConfigurations() }

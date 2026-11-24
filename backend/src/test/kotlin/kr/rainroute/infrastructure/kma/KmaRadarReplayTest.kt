@@ -100,6 +100,28 @@ class KmaRadarReplayTest {
     }
 
     @Test
+    fun replayPreviewNeedsOnlyTheDisplayedObservation() {
+        val requested = mutableListOf<String>()
+        val payload = radarBinary()
+        var earlierAvailable = false
+        val gateway = gateway(TestClock(), ProviderHttp { _, params, _, _ ->
+            val observation = params.getValue("tm").toString()
+            requested.add(observation)
+            if (observation == "202611181135" && !earlierAvailable) {
+                throw ApiException(504, "provider_timeout", "Earlier frame is temporarily unavailable.")
+            }
+            payload
+        })
+
+        assertEquals(replayObservedAt, gateway.observation(replay = true).time)
+        assertEquals(listOf("202611181140"), requested)
+
+        earlierAvailable = true
+        assertEquals(replayObservedAt, gateway.load(replay = true).grid.time)
+        assertEquals(listOf("202611181140", "202611181135"), requested)
+    }
+
+    @Test
     fun recordedFramesStayAvailableAfterRestartWithoutChangingLiveWeather() {
         val clock = TestClock()
         val provider = RecordingProvider()

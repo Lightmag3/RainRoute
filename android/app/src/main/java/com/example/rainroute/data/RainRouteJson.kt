@@ -53,6 +53,7 @@ internal object RainRouteJson {
         put("rain_score", route.rainScore)
         put("rain_source", route.rainSource)
         put("radar_replay_at", route.radarReplayAt?.toString())
+        put("rain_probability", route.rainProbability)
     }
 
     fun route(json: JSONObject): Route = Route(
@@ -70,7 +71,8 @@ internal object RainRouteJson {
         // still get KMA's credit: it has to be shown wherever KMA data is shown.
         rainSource = json.stringOrNull("rain_source")
             ?: if (json.isNull("rain_minutes")) null else RADAR_CREDIT,
-        radarReplayAt = json.stringOrNull("radar_replay_at")?.let(Instant::parse)
+        radarReplayAt = json.stringOrNull("radar_replay_at")?.let(Instant::parse),
+        rainProbability = json.doubleOrNull("rain_probability")?.takeIf { it in 0.0..1.0 },
     )
 
     private fun segment(segment: RouteSegment): JSONObject = JSONObject().apply {

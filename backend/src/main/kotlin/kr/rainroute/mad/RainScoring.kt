@@ -1,5 +1,7 @@
 package kr.rainroute.mad
 
+import kr.rainroute.radar.domain.MotionScenario
+import kr.rainroute.radar.domain.RAIN_EVENT_RATE
 import kr.rainroute.radar.domain.RadarForecast
 import kr.rainroute.route.domain.Point
 
@@ -14,13 +16,45 @@ internal data class RainExposure(
     val exposureScore: Double,
     val wetMinutes: Double,
     val legWetMinutes: List<Double>,
-    val legPeakRates: List<Double> = legWetMinutes.map { 0.0 }
+    val legPeakRates: List<Double> = legWetMinutes.map { 0.0 },
+    val rawRainProbability: Double? = null,
+    val peakRainRate: Double = legPeakRates.maxOrNull() ?: 0.0,
 )
+
+internal fun forecastExposure(journey: Journey, forecast: RadarForecast, departure: Instant): RainExposure? {
+    val motions = forecast.routeMotions
+    if (motions.isEmpty()) return scoreJourney(journey, forecast, departure)
+    val members = motions.map { motion ->
+        val exposure = scoreJourney(journey, forecast, departure, motion)
+            ?: return if (forecast.measured) scoreJourney(journey, forecast, departure) else null
+        motion.weight to exposure
+    }
+    if (members.size == 1) return members.single().second
+
+    val rainProbability = members.sumOf { (weight, exposure) ->
+        if (exposure.legPeakRates.any { it >= RAIN_EVENT_RATE }) weight else 0.0
+    }.coerceIn(0.0, 1.0)
+    val legWet = journey.legs.indices.map { i -> members.sumOf { (weight, exposure) -> weight * exposure.legWetMinutes[i] } }
+    val legPeak = journey.legs.indices.map { i -> members.sumOf { (weight, exposure) -> weight * exposure.legPeakRates[i] } }
+    return RainExposure(
+        exposureScore = members.sumOf { (weight, exposure) -> weight * exposure.exposureScore },
+        wetMinutes = legWet.sum(),
+        legWetMinutes = legWet,
+        legPeakRates = legPeak,
+        rawRainProbability = rainProbability.takeIf { journey.legs.any { it.exposed && it.seconds > 0 } },
+        peakRainRate = members.sumOf { (weight, exposure) -> weight * exposure.peakRainRate },
+    )
+}
 
 // Walks along the journey minute by minute and adds up the rain met while outdoors.
 // Returns null when the radar does not cover the whole journey (place or time), so a
 // route with missing data is never reported as dry.
-internal fun scoreJourney(journey: Journey, forecast: RadarForecast, departure: Instant): RainExposure? {
+internal fun scoreJourney(
+    journey: Journey,
+    forecast: RadarForecast,
+    departure: Instant,
+    motion: MotionScenario? = null,
+): RainExposure? {
     var elapsed = 0.0
     var score = 0.0
     val legWet = mutableListOf<Double>()
@@ -34,8 +68,8 @@ internal fun scoreJourney(journey: Journey, forecast: RadarForecast, departure: 
             val legEnd = departure.plusMillis(((elapsed + leg.seconds) * 1000).toLong())
             for (vertex in leg.geometry) {
                 for (point in corridor(vertex)) {
-                    if (!forecast.sample(point, legStart, fillMasked = true).isFinite()) return null
-                    if (!forecast.sample(point, legEnd, fillMasked = true).isFinite()) return null
+                    if (!forecast.sample(point, legStart, fillMasked = true, motion = motion).isFinite()) return null
+                    if (!forecast.sample(point, legEnd, fillMasked = true, motion = motion).isFinite()) return null
                 }
             }
 
@@ -45,7 +79,9 @@ internal fun scoreJourney(journey: Journey, forecast: RadarForecast, departure: 
                 val middle = offset + seconds / 2
                 val center = pointAlong(leg.geometry, middle / leg.seconds) ?: return null
                 val at = departure.plusMillis(((elapsed + middle) * 1000).toLong())
-                val rates = corridor(center).map { forecast.sample(it, at, fillMasked = true).takeIf(Double::isFinite) ?: return null }
+                val rates = corridor(center).map {
+                    forecast.sample(it, at, fillMasked = true, motion = motion).takeIf(Double::isFinite) ?: return null
+                }
 
                 // The further ahead of the observation, the less certain the estimate.
                 val lead = (at.toEpochMilli() - forecast.grid.time.toEpochMilli()) / 60000.0

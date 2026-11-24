@@ -9,12 +9,14 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kr.rainroute.common.config.ApiProperties
+import kr.rainroute.common.config.RadarMotionModel
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.http.ProviderHttp
 import kr.rainroute.radar.domain.HsrGrid
 import kr.rainroute.radar.domain.RadarForecast
 import kr.rainroute.radar.service.CoordinateLookup
 import kr.rainroute.radar.service.MotionEstimator
+import kr.rainroute.radar.service.RefinedMotionEstimator
 import kr.rainroute.route.domain.Point
 import org.springframework.stereotype.Component
 
@@ -41,6 +43,7 @@ class KmaGateway(
     private var liveObservation: HsrGrid? = null
     private var liveBefore: HsrGrid? = null
     private var liveForecast: RadarForecast? = null
+    private var replayObservation: HsrGrid? = null
     private var replayForecast: RadarForecast? = null
 
     @JvmOverloads
@@ -69,7 +72,15 @@ class KmaGateway(
     }
 
     fun observation(replay: Boolean): HsrGrid {
-        if (replay) return load(replay = true).grid
+        if (replay) return synchronized(replayLock) {
+            replayForecast?.grid ?: replayObservation ?: run {
+                val at = replayObservationTime()
+                replayFrame(at).also {
+                    replayObservation = it
+                    disk.keepPair(RadarCacheKind.REPLAY, at.minusSeconds(300), at)
+                }
+            }
+        }
         return synchronized(liveLock) {
             val latest = latestObservation(clock.instant())
             try {
@@ -86,15 +97,20 @@ class KmaGateway(
     }
 
     private fun loadReplay(): RadarForecast {
+        val latest = replayObservationTime()
+        val before = replayFrame(latest.minusSeconds(300))
+        val after = replayObservation ?: replayFrame(latest)
+        val forecast = forecast(before, after)
+        disk.keepPair(RadarCacheKind.REPLAY, before.time, after.time)
+        return forecast
+    }
+
+    private fun replayObservationTime(): Instant {
         val latest = replayAt ?: throw ApiException(404, "radar_replay_unavailable", "서버에 저장된 재생 레이더가 설정되지 않았습니다.")
         if (latest.isAfter(clock.instant())) {
             throw ApiException(409, "radar_replay_in_future", "재생 관측시각이 아직 지나지 않았습니다.")
         }
-        val before = replayFrame(latest.minusSeconds(300))
-        val after = replayFrame(latest)
-        val forecast = forecast(before, after)
-        disk.keepPair(RadarCacheKind.REPLAY, before.time, after.time)
-        return forecast
+        return latest
     }
 
     private fun liveFrame(at: Instant): HsrGrid =
@@ -129,8 +145,13 @@ class KmaGateway(
         val center = coordinates.locate(Point(37.55, 126.975))
             ?: throw ApiException(503, "radar_coordinate_missing", "서울 좌표 자료가 없습니다.")
         val motion = estimator.estimate(before, after, center)
-        return RadarForecast(after, coordinates, motion.dx / 5, motion.dy / 5,
-            motion.measured, estimator.clearlyDry(before, after, center))
+        val dry = estimator.clearlyDry(before, after, center)
+        val scenarios = if (!dry && properties.radarModel != RadarMotionModel.BASELINE) {
+            RefinedMotionEstimator.estimate(before, after, center, properties.radarModel == RadarMotionModel.ENSEMBLE)
+        } else {
+            emptyList()
+        }
+        return RadarForecast(after, coordinates, motion.dx / 5, motion.dy / 5, motion.measured, dry, scenarios)
     }
 
     private fun fetch(at: Instant): HsrGrid {

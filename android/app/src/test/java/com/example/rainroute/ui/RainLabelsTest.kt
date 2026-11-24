@@ -26,4 +26,11 @@ class RainLabelsTest {
         assertEquals("40분 · 비 0분 · 1,500원 · 환승 없음", routeSummary(route(0, 0.0)))
         assertEquals("40분 · 비 정보 없음 · 1,500원 · 환승 없음", routeSummary(route(null, null)))
     }
+
+    @Test
+    fun theSummaryAttributesTheProbabilityToRainRoute() {
+        val route = Route("r", "경로", 40, 6, 0, 0, listOf(), rainProbability = 0.7)
+        assertEquals("40분 · 비 6분 · 비 맞을 확률 70% (RainRoute 추정) · 환승 없음", routeSummary(route))
+        assertEquals("40분 · 비 정보 없음 · 환승 없음", routeSummary(route.copy(rainMinutes = null)))
+    }
 }
