@@ -9,12 +9,14 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kr.rainroute.common.config.ApiProperties
+import kr.rainroute.common.config.RadarMotionModel
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.http.ProviderHttp
 import kr.rainroute.radar.domain.HsrGrid
 import kr.rainroute.radar.domain.RadarForecast
 import kr.rainroute.radar.service.CoordinateLookup
 import kr.rainroute.radar.service.MotionEstimator
+import kr.rainroute.radar.service.RefinedMotionEstimator
 import kr.rainroute.route.domain.Point
 import org.springframework.stereotype.Component
 
@@ -143,8 +145,13 @@ class KmaGateway(
         val center = coordinates.locate(Point(37.55, 126.975))
             ?: throw ApiException(503, "radar_coordinate_missing", "서울 좌표 자료가 없습니다.")
         val motion = estimator.estimate(before, after, center)
-        return RadarForecast(after, coordinates, motion.dx / 5, motion.dy / 5,
-            motion.measured, estimator.clearlyDry(before, after, center))
+        val dry = estimator.clearlyDry(before, after, center)
+        val scenarios = if (!dry && properties.radarModel != RadarMotionModel.BASELINE) {
+            RefinedMotionEstimator.estimate(before, after, center, properties.radarModel == RadarMotionModel.ENSEMBLE)
+        } else {
+            emptyList()
+        }
+        return RadarForecast(after, coordinates, motion.dx / 5, motion.dy / 5, motion.measured, dry, scenarios)
     }
 
     private fun fetch(at: Instant): HsrGrid {

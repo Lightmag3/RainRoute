@@ -60,6 +60,8 @@ data class Route(
     val rainScore: Double? = null,
     val radarReplayAt: Instant? = null,
     val rainSource: String? = null,
+    // Calibrated chance of encountering rain outdoors at least once during the trip.
+    val rainProbability: Double? = null,
 )
 
 data class SearchRequest(

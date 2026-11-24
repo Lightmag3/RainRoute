@@ -20,3 +20,5 @@ rainroute:
   radar-cache-dir: ${RAINROUTE_RADAR_CACHE_DIR:.rainroute-radar}
   radar-replay-at: ${RAINROUTE_RADAR_REPLAY_AT:}
   radar-replay-source-dir: ${RAINROUTE_RADAR_REPLAY_SOURCE_DIR:}
+  radar-model: ${RAINROUTE_RADAR_MODEL:baseline}
+  radar-route-calibration-file: ${RAINROUTE_RADAR_ROUTE_CALIBRATION_FILE:}

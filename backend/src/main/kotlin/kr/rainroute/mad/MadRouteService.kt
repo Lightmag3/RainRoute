@@ -1,8 +1,11 @@
 package kr.rainroute.mad
 
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import kr.rainroute.common.config.ApiProperties
+import kr.rainroute.common.config.RadarMotionModel
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.kakao.KakaoGateway
 import kr.rainroute.infrastructure.kma.KmaGateway
@@ -20,7 +23,12 @@ class MadRouteService(
     private val journeys: JourneyService,
     private val kma: KmaGateway,
     private val clock: Clock,
+    properties: ApiProperties,
 ) {
+    private val calibration = properties.radarRouteCalibrationFile.trim()
+        .takeIf { it.isNotEmpty() && properties.radarModel == RadarMotionModel.ENSEMBLE }
+        ?.let { RouteRainCalibration.load(Path.of(it)) }
+
     private val cover by lazy {
         val ways = listOf("covered_paths_osm.txt", "covered_paths_manual.txt").flatMap { file ->
             ClassPathResource(file).inputStream.bufferedReader().useLines { parseCoveredWays(it) }
@@ -49,18 +57,20 @@ class MadRouteService(
             return unranked(candidates, error.message ?: "현재 레이더 자료를 사용할 수 없습니다.")
         }
         val replayAt = forecast.grid.time.takeIf { request.radarReplay }
-        if (!forecast.measured && !forecast.clearlyDry) {
+        if (!forecast.canScoreRoutes) {
             return unranked(candidates, "비구름의 이동을 추정하기 어렵습니다.", replayAt)
         }
 
         val departure = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)
             ?.plus(Duration.between(now, requestedDeparture)) ?: requestedDeparture
-        val scored = candidates.map { it to scoreJourney(it, forecast, departure) }
+        val scored = candidates.map { it to forecastExposure(it, forecast, departure) }
         val allDry = scored.none { (_, rain) -> rain != null && rain.wetMinutes > 0 }
         return rankRoutes(scored.map { (journey, rain) ->
             val note = if (rain == null) "레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다." else null
             val score = rain?.let { if (allDry) 0.0 else it.exposureScore }
-            journeyToRoute(journey, rain, note, score).copy(radarReplayAt = replayAt)
+            val lastLead = Duration.between(forecast.grid.time, departure).toMillis() / 60000.0 + journey.minutes
+            val probability = rain?.rawRainProbability?.let { calibration?.calibrate(it, lastLead) }
+            journeyToRoute(journey, rain, note, score).copy(radarReplayAt = replayAt, rainProbability = probability)
         }, request.rainAvoidance)
     }
 
