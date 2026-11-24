@@ -6,6 +6,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -38,6 +39,20 @@ internal class BackendRainRouteRepository(
             RainRouteJson.routes(call("/api/mad/routes", RainRouteJson.request(request), timeoutMillis = 180000))
         } catch (_: JSONException) {
             throw RainRouteException("경로 서버의 응답을 읽을 수 없습니다.")
+        } catch (_: DateTimeParseException) {
+            throw RainRouteException("경로 서버의 관측시각을 읽을 수 없습니다.")
+        }
+    }
+
+    suspend fun radarPreview(replay: Boolean): RadarPreview = withContext(Dispatchers.IO) {
+        try {
+            val preview = RadarPreview.parse(call("/api/mad/radar?replay=$replay", timeoutMillis = 75000))
+            if (preview.replay != replay) throw JSONException("Unexpected radar mode")
+            preview
+        } catch (_: JSONException) {
+            throw RainRouteException("레이더 응답을 읽을 수 없습니다.")
+        } catch (_: DateTimeParseException) {
+            throw RainRouteException("레이더 관측시각을 읽을 수 없습니다.")
         }
     }
 

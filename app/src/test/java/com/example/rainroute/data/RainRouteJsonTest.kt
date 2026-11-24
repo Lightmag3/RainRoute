@@ -1,11 +1,14 @@
 package com.example.rainroute.data
 
 import com.example.rainroute.data.rain.Point
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -81,6 +84,27 @@ class RainRouteJsonTest {
         val answer = JSONObject(serverAnswer)
         answer.getJSONArray("routes").getJSONObject(0).put("rain_source", "기상청 레이더 자료(11월 18일 기록)를 재가공")
         assertEquals("기상청 레이더 자료(11월 18일 기록)를 재가공", RainRouteJson.routes(answer).first().rainSource)
+    }
+
+    @Test
+    fun replaySendsAnExplicitRequestAndKeepsTheObservationOnSavedRoutes() {
+        val live = SearchRequest("상도역", "흑석동", null, RainAvoidance.MEDIUM)
+        assertFalse(RainRouteJson.request(live).has("radar_replay"))
+        val replay = live.copy(radarReplay = true)
+        assertEquals(replay, RainRouteJson.request(RainRouteJson.request(replay)))
+
+        val answer = JSONObject(serverAnswer)
+        val observation = Instant.parse("2026-11-18T02:40:00Z")
+        answer.getJSONArray("routes").getJSONObject(0).put("radar_replay_at", observation.toString())
+        val route = RainRouteJson.routes(answer).first()
+        assertEquals(observation, RainRouteJson.route(RainRouteJson.route(route)).radarReplayAt)
+    }
+
+    @Test
+    fun shortRadarGridsAreRejectedBeforeDrawing() {
+        val answer = JSONObject("""{"width":3,"height":2,"cells":"01234"}""")
+
+        assertThrows(JSONException::class.java) { RadarPreview.parse(answer) }
     }
 
     @Test

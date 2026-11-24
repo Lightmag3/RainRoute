@@ -68,6 +68,12 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
 To try the app without the server, replace `BackendRainRouteRepository(...)` in `RainRouteApplication.kt` with `FakeRainRouteRepository()`. It gives mock routes between any two places.
 
+## Radar and replay
+
+Tap **레이더** in the lower-right corner to see the latest Seoul-area KMA observation. The radar panel shows the observation time in Seoul time, the intensity legend and the source credit.
+
+To enable **과거 관측 재생** in a debug build, run the route server with `RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40` or another supported five-minute Seoul observation time. Selecting replay applies the recorded radar to subsequent route searches and labels the results with the original observation time. Select **현재 관측** to return to live weather. The app uses the route server's cache and credentials.
+
 ## Tests
 
 ```sh

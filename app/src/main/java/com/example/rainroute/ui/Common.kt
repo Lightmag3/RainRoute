@@ -77,6 +77,7 @@ fun routeSummary(route: Route): String {
         else -> "비 ${durationLabel(route.rainMinutes)}"
     }
     val parts = mutableListOf(durationLabel(route.totalMinutes), rain)
+    route.radarReplayAt?.let { parts.add("레이더 재생 ${radarTimeLabel(it)}") }
     // A walk is free, and the fare is 0 when the provider did not give one.
     if (route.fare > 0) parts.add("${"%,d".format(Locale.KOREA, route.fare)}원")
     parts.add(if (route.transfers > 0) "환승 ${route.transfers}회" else "환승 없음")

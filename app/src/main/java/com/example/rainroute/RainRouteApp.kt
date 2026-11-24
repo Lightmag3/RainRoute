@@ -18,12 +18,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.Preferences
+import com.example.rainroute.data.BackendRainRouteRepository
 import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.Route
@@ -33,6 +35,7 @@ import com.example.rainroute.data.rankRoutes
 import com.example.rainroute.ui.LoginScreen
 import com.example.rainroute.ui.PanelHandle
 import com.example.rainroute.ui.ProfileScreen
+import com.example.rainroute.ui.RadarControl
 import com.example.rainroute.ui.ResultsScreen
 import com.example.rainroute.ui.RouteDetailScreen
 import com.example.rainroute.ui.SavedRoutesScreen
@@ -58,6 +61,7 @@ fun RainRouteApp(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var radarReplay by remember(repository) { mutableStateOf(false) }
 
     // The app opens on the map with the panel folded away. `screen` is what the panel
     // shows when it is open; folding the panel does not forget it.
@@ -198,7 +202,8 @@ fun RainRouteApp(
             departure = form.departure?.takeIf { it.isAfter(seoulNow()) },
             rainAvoidance = rainAvoidance,
             originPoint = form.originPoint,
-            destinationPoint = form.destinationPoint
+            destinationPoint = form.destinationPoint,
+            radarReplay = radarReplay
         )
         request = newRequest
         screen = Screen.RESULTS
@@ -310,6 +315,14 @@ fun RainRouteApp(
 
         // The profile and the login screen are pages of their own that cover the map.
         val accountPage = panelOpen && (screen == Screen.PROFILE || screen == Screen.LOGIN)
+        if (!accountPage && repository is BackendRainRouteRepository) {
+            RadarControl(
+                replay = radarReplay,
+                onReplayChange = { radarReplay = it },
+                load = repository::radarPreview,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+            )
+        }
 
         if (!accountPage) Column(
             modifier = Modifier
