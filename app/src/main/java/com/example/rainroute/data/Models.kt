@@ -1,6 +1,7 @@
 package com.example.rainroute.data
 
 import com.example.rainroute.data.rain.Point
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -78,7 +79,8 @@ data class Route(
     // Where the rain numbers come from, credited under them on the screen ("비 정보: …").
     // Since 18 September 2026 the 기상법 requires KMA's data, and what is made from it, to
     // be credited on the screen that shows it. Null when the rain could not be estimated.
-    val rainSource: String? = null
+    val rainSource: String? = null,
+    val radarReplayAt: Instant? = null,
 )
 
 data class SearchRequest(
@@ -90,7 +92,8 @@ data class SearchRequest(
     // The exact places, when the user picked them from the suggestions.
     // Null means the name still has to be looked up.
     val originPoint: Point? = null,
-    val destinationPoint: Point? = null
+    val destinationPoint: Point? = null,
+    val radarReplay: Boolean = false,
 )
 
 data class Preferences(

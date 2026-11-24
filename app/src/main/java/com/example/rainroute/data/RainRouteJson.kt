@@ -1,6 +1,7 @@
 package com.example.rainroute.data
 
 import com.example.rainroute.data.rain.Point
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import org.json.JSONArray
@@ -20,6 +21,7 @@ internal object RainRouteJson {
         put("rain_avoidance", request.rainAvoidance.name)
         put("origin_point", request.originPoint?.let(::point))
         put("destination_point", request.destinationPoint?.let(::point))
+        if (request.radarReplay) put("radar_replay", true)
     }
 
     fun request(json: JSONObject): SearchRequest = SearchRequest(
@@ -28,7 +30,8 @@ internal object RainRouteJson {
         departure = json.stringOrNull("departure")?.let(LocalDateTime::parse),
         rainAvoidance = RainAvoidance.valueOf(json.getString("rain_avoidance")),
         originPoint = json.optJSONObject("origin_point")?.let(::point),
-        destinationPoint = json.optJSONObject("destination_point")?.let(::point)
+        destinationPoint = json.optJSONObject("destination_point")?.let(::point),
+        radarReplay = json.optBoolean("radar_replay")
     )
 
     fun places(json: JSONObject): List<PlaceSuggestion> = json.getJSONArray("places").objects().map {
@@ -49,6 +52,7 @@ internal object RainRouteJson {
         put("peak_rain_rate", route.peakRainRate)
         put("rain_score", route.rainScore)
         put("rain_source", route.rainSource)
+        put("radar_replay_at", route.radarReplayAt?.toString())
     }
 
     fun route(json: JSONObject): Route = Route(
@@ -65,7 +69,8 @@ internal object RainRouteJson {
         // The server computes rain only from KMA's radar, so rain numbers without a source
         // still get KMA's credit: it has to be shown wherever KMA data is shown.
         rainSource = json.stringOrNull("rain_source")
-            ?: if (json.isNull("rain_minutes")) null else RADAR_CREDIT
+            ?: if (json.isNull("rain_minutes")) null else RADAR_CREDIT,
+        radarReplayAt = json.stringOrNull("radar_replay_at")?.let(Instant::parse)
     )
 
     private fun segment(segment: RouteSegment): JSONObject = JSONObject().apply {
