@@ -1,6 +1,6 @@
 # RainRoute
 
-RainRoute is an Android app that finds public-transit and walking routes in Seoul and ranks them by how much rain you will walk in. The routes and the rain come from the RainRoute route server, [kyjae/rainroute-backend](https://github.com/kyjae/rainroute-backend) (Spring Boot), which takes the routes from Kakao and estimates the rain on each one from Korea Meteorological Administration (KMA, 기상청) radar. Accounts and saved routes are kept on the phone.
+RainRoute is an Android app that finds public-transit and walking routes in Seoul and ranks them by how much rain you will walk in. The [Android project](android/) calls the [Spring Boot backend](backend/), which takes the routes from Kakao and estimates the rain on each one from Korea Meteorological Administration (KMA, 기상청) radar. Accounts and saved routes are kept on the phone.
 
 It is a team project for the mobile app development course (모바일앱개발). The app works like the Naver Map phone app: the map fills the screen, the functions are buttons on top of it, and an account is optional. All text in the app is Korean.
 
@@ -44,16 +44,19 @@ You need:
 
 In the Kakao console, register the Android platform with the package name `com.example.rainroute` and the key hash of your signing key, and switch on the Kakao Map product.
 
-**1. Start the route server** (from a clone of [kyjae/rainroute-backend](https://github.com/kyjae/rainroute-backend)):
+**1. Start the route server** from the repository root.
 
 ```sh
 cd backend
 KAKAO_REST_API_KEY=... KMA_API_KEY=... ./gradlew bootRun   # listens on port 8082; GET /health answers when it is up
 ```
 
-**2. Build the app:**
+On Windows, set the same environment variables in PowerShell and run `.\gradlew.bat bootRun` from `backend/`. See the [backend guide](backend/README.md) for the radar cache and replay settings.
+
+**2. Build the app** from a second terminal at the repository root, or open `android/` in Android Studio.
 
 ```sh
+cd android
 cp secrets.example.properties secrets.properties   # fill in KAKAO_NATIVE_APP_KEY, and RAINROUTE_BACKEND_URL if needed
 ./gradlew :app:installDebug                         # or Run 'app' in Android Studio
 ```
@@ -66,7 +69,7 @@ For a command-line build of the app on macOS, use Android Studio's JDK if the `j
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ```
 
-To try the app without the server, replace `BackendRainRouteRepository(...)` in `RainRouteApplication.kt` with `FakeRainRouteRepository()`. It gives mock routes between any two places.
+The Android tests use `FakeRainRouteRepository` for mock routes without a running server.
 
 ## Radar and replay
 
@@ -79,25 +82,26 @@ The route server can compare routes using the expected rain exposure across seve
 ## Tests
 
 ```sh
+cd android
 ./gradlew :app:testDebugUnitTest           # unit tests: the server's JSON, ranking, indoor shortcuts
 ./gradlew :app:connectedDebugAndroidTest   # device tests: the whole UI flow, the local database, the server client
 ```
 
-The device tests use the mock data and a small test server, so they need neither API keys nor the route server. The rain engine's tests are in the server repo (`./gradlew test` in `backend/`).
+The device tests use mock data and a small test server. Run the backend tests with `./gradlew test` from `backend/`. On Windows, use `.\gradlew.bat` for both projects.
 
 ## Project structure
 
 ```
-app/src/main/java/com/example/rainroute/
+android/app/src/main/java/com/example/rainroute/
 ├── RainRouteApplication.kt           the repository, kept for the whole app process
 ├── MainActivity.kt, RainRouteApp.kt   app state and navigation
 ├── ui/                                screens (search, results, route detail, saved routes, profile, login) and the map
 └── data/                              data types, the ranking, the route server client, the local
                                        database (accounts, saved routes), the mock repository
-app/src/debug/AndroidManifest.xml      debug builds only: plain HTTP to the route server on your computer
+android/app/src/debug/AndroidManifest.xml  local HTTP for debug builds
+backend/src/main/                      route API, Kakao/KMA clients, rain scoring and data
+backend/tools/                         covered-walkway data generator
 ```
-
-The rain engine, the Kakao and KMA clients, the covered-walkway data and `tools/fetch_covered_paths.py` are in the server repo.
 
 ## Data sources and credits
 

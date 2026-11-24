@@ -1,0 +1,22 @@
+server:
+  port: ${PORT:8082}
+  error:
+    include-message: never
+spring:
+  application:
+    name: rainroute-backend
+  config:
+    import: optional:file:./application-local.yml
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    deserialization:
+      fail-on-unknown-properties: true
+      fail-on-null-for-primitives: true
+rainroute:
+  kakao-key: ${KAKAO_REST_API_KEY:}
+  kma-key: ${KMA_API_KEY:}
+  cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  request-timeout-seconds: 30
+  radar-cache-dir: ${RAINROUTE_RADAR_CACHE_DIR:.rainroute-radar}
+  radar-replay-at: ${RAINROUTE_RADAR_REPLAY_AT:}
+  radar-replay-source-dir: ${RAINROUTE_RADAR_REPLAY_SOURCE_DIR:}
