@@ -52,6 +52,7 @@ import com.example.rainroute.ui.Umbrella
 import com.example.rainroute.ui.rainAdvice
 import com.example.rainroute.ui.tripClock
 import com.example.rainroute.ui.tripName
+import com.example.rainroute.ui.PlaceLabels
 import com.example.rainroute.ui.TripCredit
 import com.example.rainroute.ui.RouteLegend
 import com.example.rainroute.ui.RoundButton
@@ -363,8 +364,9 @@ fun RainRouteApp(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BackButton { panelOpen = true; goBack() }
-                    if (folded) Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
-                        Text("${detailRequest?.origin} → ${detailRequest?.destination}", Modifier.padding(10.dp),
+                    val trip = detailRequest
+                    if (folded && trip != null) Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
+                        Text(PlaceLabels.journey(trip), Modifier.padding(10.dp),
                             style = MaterialTheme.typography.titleSmall)
                     }
                     if (folded) RoundButton("Saved routes", false, onClick = { openFromTop(TopItem.SAVED) }) {
@@ -405,7 +407,7 @@ fun RainRouteApp(
                         screen = Screen.DETAIL
                     }
                 } else if (route != null && currentRequest != null) {
-                    RouteDetailScreen(route, departure, username.isNotEmpty(), onSave = { name ->
+                    RouteDetailScreen(route, currentRequest, departure, username.isNotEmpty(), onSave = { name ->
                         val owner = username
                         scope.launch {
                             repository.saveRoute(owner, name, currentRequest.copy(departure = departure), route)

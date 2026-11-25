@@ -52,7 +52,7 @@ internal fun SavedRoutesScreen(
                             Text(saved.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             saved.savedOn?.let { Text(it.format(savedDate), style = MaterialTheme.typography.labelSmall) }
                         }
-                        Text("${saved.request.origin} → ${saved.request.destination}", style = MaterialTheme.typography.bodyMedium)
+                        Text(PlaceLabels.journey(saved.request), style = MaterialTheme.typography.bodyMedium)
                     }
                     Text("${saved.route.totalMinutes} min  ·  ${tripName(saved.route)}  ·  ${rainAdvice(saved.route)}",
                         style = MaterialTheme.typography.bodyMedium)

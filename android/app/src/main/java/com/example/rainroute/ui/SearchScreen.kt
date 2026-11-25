@@ -143,7 +143,8 @@ private fun PlaceField(
     }
 
     OutlinedTextField(
-        value = text,
+        // Show the label when selected, but edit/search the original place name on focus.
+        value = if (picked && !focused) remember(text) { PlaceLabels.name(text) } else text,
         onValueChange = onTextChange,
         label = { Text(label) },
         leadingIcon = { Text("●", color = if (origin) androidx.compose.ui.graphics.Color(0xFF54966E)
@@ -176,11 +177,11 @@ private fun PlaceField(
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text(place.name)
+                        Text(remember(place.name) { PlaceLabels.name(place.name) })
                         // An address on its own has nothing to add under it.
                         if (place.address.isNotBlank() && place.address != place.name) {
                             Text(
-                                place.address,
+                                remember(place.address) { PlaceLabels.bilingual(place.address) },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -200,13 +200,15 @@ class AppFlowTest {
     fun typingAPlaceListsMatchingPlacesAndTappingOneFillsItIn() {
         top("Where are you going?").performClick()
         compose.onNodeWithText("To").performTextInput("강남")
-        waitFor("강남역 2호선")
-        compose.onNodeWithText("강남구청").assertIsDisplayed()
+        waitFor("Gangnam Station (Line 2)")
+        compose.onNodeWithText("(강남구청)", substring = true).assertIsDisplayed()
 
-        compose.onNodeWithText("강남역 2호선").performClick()
-        compose.onNodeWithText("To").assertTextContains("강남역 2호선")
+        compose.onNodeWithText("Gangnam Station (Line 2)").performClick()
+        compose.onNodeWithText("To").assertTextContains("Gangnam Station (Line 2)")
         // The list closes once a place is chosen.
-        compose.waitUntil(WAIT_MILLIS) { !isShown("강남구청") }
+        compose.onNodeWithText("(강남구청)", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("To").performClick()
+        compose.onNodeWithText("To").assertTextContains("강남역 2호선")
     }
 
     @Test
@@ -235,8 +237,8 @@ class AppFlowTest {
         top("Where are you going?").performClick()
         compose.onNodeWithContentDescription("Next Hour").performClick()
         compose.onNodeWithText("From").performTextInput("흑석")
-        waitFor("흑석역 9호선")
-        compose.onNodeWithText("흑석역 9호선").performClick()
+        waitFor("Heukseok Station (Line 9)")
+        compose.onNodeWithText("Heukseok Station (Line 9)").performClick()
         compose.onNodeWithText("To").performTextInput("학교")
         button("Find routes").performScrollTo().performClick()
         waitFor(bestRoute)
@@ -245,9 +247,12 @@ class AppFlowTest {
         assertEquals(RainAvoidance.VERY_HIGH, sent.rainAvoidance)
         assertEquals("흑석역 9호선", sent.origin)
         // The picked place comes with its position; the typed one does not.
-        assertNotNull(sent.originPoint)
+        assertEquals(com.example.rainroute.data.rain.Point(37.5089, 126.9636), sent.originPoint)
         assertNull(sent.destinationPoint)
         assertNotNull(sent.departure)
+        compose.onNodeWithText("Heukseok Station (Line 9) → 학교").assertIsDisplayed()
+        compose.onNodeWithText(bestRoute).performClick()
+        compose.onNodeWithText("Take Bus 7016 from Heukseok Station (Line 9)").assertIsDisplayed()
     }
 
     @Test

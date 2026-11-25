@@ -2,7 +2,7 @@
 
 RainRoute is an Android app that finds public-transit and walking routes in Seoul and ranks them by how much rain you will walk in. The [Android project](android/) calls the [Spring Boot backend](backend/), which takes the routes from Kakao and estimates the rain on each one from Korea Meteorological Administration (KMA, 기상청) radar. Accounts and saved routes are kept on the phone.
 
-It is a team project for the mobile app development course (모바일앱개발). The Android interface is in English. It requests English map labels; place names, addresses and directions supplied by Kakao may still be in Korean.
+It is a team project for the mobile app development course (모바일앱개발). The Android interface requests English map labels and displays Kakao station names using [Seoul Metro’s station-by-line directory](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do), e.g. **Heukseok Station (Line 9)**. Other Korean place names and suggestion addresses show a romanized spelling alongside the original. This works offline and does not change the name or coordinates used for routing. Provider instructions outside the recognized place names can still be in Korean.
 
 ![RainRoute's map, search, results, route detail, folded map, profile, login and saved routes screens](docs/screenshots/english-walkthrough.png)
 

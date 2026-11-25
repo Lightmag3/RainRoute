@@ -68,7 +68,7 @@ fun TopBar(
                     Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp))
                     Text("Where are you going?", style = MaterialTheme.typography.bodyMedium)
                 } else Column(Modifier.padding(vertical = 10.dp)) {
-                    Text("${request.origin} → ${request.destination}", style = MaterialTheme.typography.titleSmall,
+                    Text(PlaceLabels.journey(request), style = MaterialTheme.typography.titleSmall,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(tripDeparture(request.departure), weather).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

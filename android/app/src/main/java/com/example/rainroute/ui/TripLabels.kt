@@ -34,7 +34,7 @@ internal fun tripName(route: Route) = route.name.split(" → ").joinToString(" �
         "도보 후 7016번 버스" -> "Walk + Bus 7016"
         "7016번 버스 후 도보" -> "Bus 7016 + walk"
         "9호선 + 지하 통로" -> "Line 9 → Line 2"
-        else -> it
+        else -> PlaceLabels.name(it)
     }
 }
 

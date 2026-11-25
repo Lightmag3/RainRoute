@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.rainroute.R
 import com.example.rainroute.data.Route
 import com.example.rainroute.ui.segmentColor
+import com.example.rainroute.ui.tripName
 import com.kakao.vectormap.GestureType
 import com.kakao.vectormap.KakaoMap
 import com.kakao.vectormap.KakaoMapReadyCallback
@@ -102,7 +103,7 @@ fun RouteMap(
 
     Box(
         modifier = modifier.semantics {
-            contentDescription = if (route == null) "Map" else "Map, ${route.name}"
+            contentDescription = if (route == null) "Map" else "Map, ${tripName(route)}"
         }
     ) {
         val problem = setupProblem ?: mapError

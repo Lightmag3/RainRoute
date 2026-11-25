@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.rainroute.R
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.distance
 import java.time.LocalDateTime
@@ -40,6 +41,7 @@ internal fun RouteLegend() {
 @Composable
 internal fun RouteDetailScreen(
     route: Route,
+    request: SearchRequest,
     departure: LocalDateTime?,
     canSave: Boolean,
     onSave: (String) -> Unit,
@@ -77,7 +79,7 @@ internal fun RouteDetailScreen(
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
                     Column(Modifier.padding(16.dp)) {
                         route.segments.forEachIndexed { index, step ->
-                            TimelineStep(step, index == 0, index == route.segments.lastIndex)
+                            TimelineStep(step, request, index == 0, index == route.segments.lastIndex)
                         }
                     }
                 }
@@ -112,7 +114,7 @@ internal fun RouteDetailScreen(
 }
 
 @Composable
-private fun TimelineStep(step: RouteSegment, first: Boolean, last: Boolean) {
+private fun TimelineStep(step: RouteSegment, request: SearchRequest, first: Boolean, last: Boolean) {
     val color = segmentColor(step)
     val colors = MaterialTheme.colorScheme
     val meters = remember(step.path) { step.path.zipWithNext(::distance).sum().roundToInt() }
@@ -128,7 +130,8 @@ private fun TimelineStep(step: RouteSegment, first: Boolean, last: Boolean) {
         val length = if (meters > 0 && step.type in listOf(SegmentType.WALK, SegmentType.INDOOR_WALK))
             " / $meters m" else ""
         Text("${stepName(step)} · ${step.minutes} min$length", style = MaterialTheme.typography.titleSmall)
-        Text(step.description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        Text(remember(step.description, request) { PlaceLabels.guidance(step.description, request) },
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         val exposure = when {
             step.covered -> "Covered · " + (step.openingHours?.tripLabel() ?: "${step.minutes} min out of the rain")
             step.rainMinutes == null -> "Rain estimate unavailable"
