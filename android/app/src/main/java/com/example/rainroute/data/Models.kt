@@ -112,5 +112,6 @@ data class SavedRoute(
     val id: Int,
     val name: String,
     val request: SearchRequest,
-    val route: Route
+    val route: Route,
+    val savedOn: java.time.LocalDate? = null
 )

@@ -49,16 +49,16 @@ class MadRouteService(
         val now = clock.instant()
         val requestedDeparture = departureInstant(request.departure, now)
         if (requestedDeparture.isAfter(now.plusSeconds(6000))) {
-            return unranked(candidates, "레이더 강수 추정은 앞으로 약 2시간까지 지원합니다.")
+            return unranked(candidates, "Radar estimates cover only the next two hours.")
         }
         val forecast = try {
             kma.load(request.radarReplay)
         } catch (error: ApiException) {
-            return unranked(candidates, error.message ?: "현재 레이더 자료를 사용할 수 없습니다.")
+            return unranked(candidates, error.message ?: "Radar data is currently unavailable.")
         }
         val replayAt = forecast.grid.time.takeIf { request.radarReplay }
         if (!forecast.canScoreRoutes) {
-            return unranked(candidates, "비구름의 이동을 추정하기 어렵습니다.", replayAt)
+            return unranked(candidates, "The movement of the rain clouds could not be estimated.", replayAt)
         }
 
         val departure = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)
@@ -66,7 +66,7 @@ class MadRouteService(
         val scored = candidates.map { it to forecastExposure(it, forecast, departure) }
         val allDry = scored.none { (_, rain) -> rain != null && rain.wetMinutes > 0 }
         return rankRoutes(scored.map { (journey, rain) ->
-            val note = if (rain == null) "레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다." else null
+            val note = if (rain == null) "This trip falls outside the radar observation area or time window." else null
             val score = rain?.let { if (allDry) 0.0 else it.exposureScore }
             val lastLead = Duration.between(forecast.grid.time, departure).toMillis() / 60000.0 + journey.minutes
             val probability = rain?.rawRainProbability?.let { calibration?.calibrate(it, lastLead) }
@@ -77,7 +77,7 @@ class MadRouteService(
     private fun place(query: String, point: Point?): Place {
         if (point != null) return Place("picked", query, "", point, "kakao")
         return journeys.places(query).firstOrNull()
-            ?: throw ApiException(404, "place_not_found", "서울 지역에서 ‘$query’ 장소를 찾을 수 없습니다.")
+            ?: throw ApiException(404, "place_not_found", "Could not find ‘$query’ in the Seoul area.")
     }
 
     private fun findJourneys(origin: Place, destination: Place): List<JourneyBundle> {
@@ -92,7 +92,7 @@ class MadRouteService(
             }
         }
         return options.ifEmpty {
-            throw failure ?: ApiException(404, "routing_unavailable", "두 장소 사이의 경로를 찾을 수 없습니다.")
+            throw failure ?: ApiException(404, "routing_unavailable", "No route was found between these places.")
         }
     }
 
@@ -111,13 +111,13 @@ class MadRouteService(
         val route = bundle.journey
         val rides = legs.mapNotNull {
             when (it.mode) {
-                LegMode.BUS -> "버스"
-                LegMode.SUBWAY -> "지하철"
+                LegMode.BUS -> "Bus"
+                LegMode.SUBWAY -> "Subway"
                 else -> null
             }
         }
-        val name = if (route.mode == "walking") "걸어서 이동"
-        else rides.joinToString(" → ").ifEmpty { "대중교통" }
+        val name = if (route.mode == "walking") "Walk all the way"
+        else rides.joinToString(" → ").ifEmpty { "Public transit" }
         return Journey(route.id, name, legs, route.fareWon, route.transfers)
     }
 

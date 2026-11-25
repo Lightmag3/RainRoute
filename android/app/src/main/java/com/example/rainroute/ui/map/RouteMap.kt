@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -74,7 +73,8 @@ fun RouteMap(
     coveredTop: Dp,
     // The Kakao native app key. Without it there is no map, only a note.
     nativeAppKey: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -93,31 +93,21 @@ fun RouteMap(
     }
     // Tell the map which part is hidden, and move the route into the part that can
     // be seen. This is done again when the panel opens, folds or changes size.
-    LaunchedEffect(map, route, coveredPixels) {
+    val bottomPixels = with(density) { (if (compact) 20.dp else 100.dp).roundToPx() }
+    LaunchedEffect(map, route, coveredPixels, bottomPixels) {
         if (map == null) return@LaunchedEffect
-        map.setPadding(0, coveredPixels, 0, 0)
+        map.setPadding(0, coveredPixels, 0, bottomPixels)
         if (route != null) showWholeRoute(map, route, marginPixels)
     }
 
     Box(
         modifier = modifier.semantics {
-            contentDescription = if (route == null) "지도" else "지도, ${route.name} 경로 표시"
+            contentDescription = if (route == null) "Map" else "Map, ${route.name}"
         }
     ) {
         val problem = setupProblem ?: mapError
         if (problem != null) {
-            MapNotice(problem)
-            if (setupProblem == null) {
-                // Starts the map again.
-                TextButton(
-                    onClick = { mapError = null },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 48.dp)
-                ) {
-                    Text("다시 시도")
-                }
-            }
+            MapSketch(route, problem, compact, if (setupProblem == null) ({ mapError = null }) else null)
         } else {
             KakaoMapView(
                 onReady = { kakaoMap = it },
@@ -129,9 +119,12 @@ fun RouteMap(
             )
             if (map == null) {
                 // Covers the empty surface until the first map picture is there.
-                MapNotice("지도를 불러오는 중입니다…")
-            } else {
-                ZoomButtons(map, modifier = Modifier.align(Alignment.BottomEnd))
+                MapNotice("Loading map…")
+            } else if (!compact) {
+                ZoomButtons(map, onRecenter = {
+                    if (route != null && drawableParts(route).isNotEmpty()) showWholeRoute(map, route, marginPixels)
+                    else map.moveCamera(CameraUpdateFactory.newCenterPosition(SEOUL_CITY_HALL, START_ZOOM_LEVEL))
+                }, modifier = Modifier.align(Alignment.BottomEnd))
             }
         }
     }
@@ -140,18 +133,17 @@ fun RouteMap(
 // Starts the Kakao SDK once. Returns null when it is ready, otherwise a text for the user.
 private fun prepareKakaoMaps(context: Context, nativeAppKey: String): String? {
     if (nativeAppKey.isBlank()) {
-        return "카카오 네이티브 앱 키가 설정되지 않아 지도를 표시할 수 없습니다.\n" +
-            "secrets.example.properties를 참고하세요."
+        return "No Kakao native app key is configured. See secrets.example.properties to enable the live map."
     }
     if (KakaoMapSdk.isInitialized()) return null
     return try {
         KakaoMapSdk.init(context.applicationContext, nativeAppKey)
         null
     } catch (e: IllegalArgumentException) {
-        "카카오 지도를 시작할 수 없습니다: ${e.message}"
+        "Could not start Kakao Maps: ${e.message}"
     } catch (e: LinkageError) {
         // The SDK only has ARM libraries, so it cannot run on an x86 emulator.
-        "이 기기에서는 카카오 지도를 사용할 수 없습니다. ARM 기기나 ARM 에뮬레이터가 필요합니다."
+        "Kakao Maps requires an ARM device or emulator."
     }
 }
 
@@ -159,13 +151,13 @@ private fun describeMapError(context: Context, error: Exception?): String {
     if (error is MapAuthException) {
         // The usual cause is the registration in the Kakao developer console, so the
         // two values that have to be registered there are shown as well.
-        return "카카오 지도 인증에 실패했습니다 (오류 ${error.errorCode}).\n" +
-            "카카오 개발자 콘솔에서 네이티브 앱 키, Android 플랫폼 등록, 카카오맵 사용 설정을 확인하세요.\n\n" +
-            "패키지 이름: ${context.packageName}\n" +
-            "키 해시: ${MapUtils.getHashKey(context)}"
+        return "Kakao Maps authentication failed (error ${error.errorCode}).\n" +
+            "Check the native app key, Android platform registration and Kakao Maps settings in the developer console.\n\n" +
+            "Package name: ${context.packageName}\n" +
+            "Key hash: ${MapUtils.getHashKey(context)}"
     }
     Log.e("RouteMap", "Kakao map error", error)
-    return "지도를 표시하지 못했습니다."
+    return "Could not display the map."
 }
 
 // The Kakao map itself, which is an Android view.
@@ -205,6 +197,7 @@ private fun KakaoMapView(
                         // The app only needs a flat map, north up.
                         map.setGestureEnable(GestureType.Tilt, false)
                         map.setGestureEnable(GestureType.Rotate, false)
+                        if (!map.setPoiLanguage("en")) Log.i("RouteMap", "English map labels are unavailable")
                         onReady(map)
                     }
                 }
@@ -237,19 +230,22 @@ private fun KakaoMapView(
 }
 
 @Composable
-private fun ZoomButtons(map: KakaoMap, modifier: Modifier = Modifier) {
+private fun ZoomButtons(map: KakaoMap, onRecenter: () -> Unit, modifier: Modifier = Modifier) {
     // Above the Kakao logo in the bottom right corner, which must stay visible.
     Surface(
         shape = RoundedCornerShape(8.dp),
         shadowElevation = 4.dp,
-        modifier = modifier.padding(end = 12.dp, bottom = 40.dp)
+        modifier = modifier.padding(end = 12.dp, bottom = 104.dp)
     ) {
         Column {
             IconButton(onClick = { map.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200)) }) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = "확대")
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "Zoom in")
             }
             IconButton(onClick = { map.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200)) }) {
-                Icon(painterResource(R.drawable.ic_remove), contentDescription = "축소")
+                Icon(painterResource(R.drawable.ic_remove), contentDescription = "Zoom out")
+            }
+            IconButton(onClick = onRecenter) {
+                Icon(painterResource(R.drawable.ic_center), contentDescription = "Recenter map")
             }
         }
     }
@@ -302,6 +298,7 @@ private fun drawRoute(map: KakaoMap, route: Route?) {
 // Moves the camera so that the whole route fits in the part of the map that can be seen.
 private fun showWholeRoute(map: KakaoMap, route: Route, marginPixels: Int) {
     val points = drawableParts(route).flatMap { it.path }.map { LatLng.from(it.lat, it.lon) }
+    if (points.isEmpty()) return
     val fit = CameraUpdateFactory.fitMapPoints(points.toTypedArray(), marginPixels) ?: return
     map.moveCamera(fit, CameraAnimation.from(400))
 }

@@ -13,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
@@ -27,7 +28,7 @@ class LocalRainRouteStoreTest {
     private val route = Route(
         "transit-0", "버스 → 버스", 27, 6, 1200, 1,
         listOf(RouteSegment(SegmentType.WALK, "60m 걷기", 1, 1, listOf(Point(37.5, 127.0), Point(37.5005, 127.0)), peakRainRate = 1.6)),
-        peakRainRate = 1.6, rainScore = 4.2, rainSource = "기상청 레이더 자료를 재가공"
+        peakRainRate = 1.6, rainScore = 4.2, rainSource = "KMA radar data, processed by RainRoute"
     )
 
     @After
@@ -89,11 +90,13 @@ class LocalRainRouteStoreTest {
         store.register("a", "pw")
         store.saveRoute("a", "출근길", request, route)
         val saved = store.getSavedRoutes("a").single()
+        assertNotNull(saved.savedOn)
         assertEquals(request, saved.request)
         assertEquals(route, saved.route)
 
         store.renameSavedRoute("a", saved.id, "비 오는 날 출근길")
         assertEquals("비 오는 날 출근길", store.getSavedRoutes("a").single().name)
+        assertEquals(saved.savedOn, store.getSavedRoutes("a").single().savedOn)
         store.deleteSavedRoute("a", saved.id)
         assertEquals(emptyList<Any>(), store.getSavedRoutes("a"))
     }

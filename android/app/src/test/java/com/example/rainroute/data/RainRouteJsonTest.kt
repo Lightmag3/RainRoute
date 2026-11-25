@@ -29,8 +29,8 @@ class RainRouteJsonTest {
               "covered": false, "peak_rain_rate": 1.6,
               "path": [{"lat": 37.5031, "lon": 126.9482}, {"lat": 37.5036, "lon": 126.9485}]}
            ]},
-          {"id": "walk", "name": "걸어서 이동", "total_minutes": 41, "rain_minutes": null,
-           "fare": 0, "transfers": 0, "note": "레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다.",
+          {"id": "walk", "name": "Walk all the way", "total_minutes": 41, "rain_minutes": null,
+           "fare": 0, "transfers": 0, "note": "This trip falls outside the radar observation area or time window.",
            "peak_rain_rate": null, "rain_score": null,
            "segments": [{"type": "WALK", "description": "2.9km 걷기", "minutes": 41, "rain_minutes": null,
                          "covered": false, "peak_rain_rate": null, "path": []}]}
@@ -69,7 +69,7 @@ class RainRouteJsonTest {
         assertEquals(listOf(SegmentType.INDOOR_WALK, SegmentType.WALK), ranked.segments.map { it.type })
         assertEquals(Point(37.5031, 126.9482), ranked.segments[1].path.first())
         // The server's rain comes from KMA's radar, which has to be credited on the screen.
-        assertEquals("기상청 레이더 자료를 재가공", ranked.rainSource)
+        assertEquals("KMA radar data, processed by RainRoute", ranked.rainSource)
 
         // Unknown rain stays unknown: no numbers, no credit, and the reason.
         assertNull(unknown.rainMinutes)
@@ -77,7 +77,7 @@ class RainRouteJsonTest {
         assertNull(unknown.rainProbability)
         assertNull(unknown.rainSource)
         assertNull(unknown.segments.single().rainMinutes)
-        assertEquals("레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다.", unknown.note)
+        assertEquals("This trip falls outside the radar observation area or time window.", unknown.note)
     }
 
     @Test
@@ -130,13 +130,13 @@ class RainRouteJsonTest {
     fun aSavedRouteAndItsSearchComeBackWhole() {
         // Everything a route on the screen can carry, also what the server does not send.
         val route = Route(
-            id = "indoor-shortcut", name = "건물 통과 지름길", totalMinutes = 37, rainMinutes = 3,
+            id = "indoor-shortcut", name = "Building shortcut", totalMinutes = 37, rainMinutes = 3,
             fare = 1500, transfers = 0, note = null, peakRainRate = 1.5, rainScore = 3.45,
-            rainSource = "예시 데이터",
+            rainSource = "Sample data",
             segments = listOf(
-                RouteSegment(SegmentType.WALK, "건물 입구까지 도보", 3, 3, listOf(Point(37.5, 127.0), Point(37.501, 127.0)), peakRainRate = 1.5),
+                RouteSegment(SegmentType.WALK, "Walk to the building entrance", 3, 3, listOf(Point(37.5, 127.0), Point(37.501, 127.0)), peakRainRate = 1.5),
                 RouteSegment(
-                    SegmentType.INDOOR_WALK, "센트럴빌딩 1층 통로로 지름길", 4, 0, covered = true,
+                    SegmentType.INDOOR_WALK, "Use the ground-floor passage in Central Building", 4, 0, covered = true,
                     indoorShortcut = true, openingHours = OpeningHours(LocalTime.of(7, 0), LocalTime.of(23, 0))
                 )
             )

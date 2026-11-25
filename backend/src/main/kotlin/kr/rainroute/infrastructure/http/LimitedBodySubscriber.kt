@@ -33,7 +33,7 @@ internal class LimitedBodySubscriber(
             for (buffer in buffers) {
                 val length = buffer.remaining()
                 if (length > limit - received) {
-                    throw ApiException(502, "provider_response_size", "제공자 응답 크기가 올바르지 않습니다.")
+                    throw ApiException(502, "provider_response_size", "The data provider returned an invalid response size.")
                 }
                 while (buffer.hasRemaining()) {
                     val size = minOf(buffer.remaining(), chunk.size)

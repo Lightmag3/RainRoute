@@ -5,12 +5,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,11 +23,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.Preferences
+import com.example.rainroute.data.RadarPreview
 import com.example.rainroute.data.BackendRainRouteRepository
 import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
@@ -45,10 +47,22 @@ import com.example.rainroute.ui.TopBar
 import com.example.rainroute.ui.TopItem
 import com.example.rainroute.ui.map.RouteMap
 import com.example.rainroute.ui.seoulNow
+import com.example.rainroute.ui.BackButton
+import com.example.rainroute.ui.Umbrella
+import com.example.rainroute.ui.rainAdvice
+import com.example.rainroute.ui.tripClock
+import com.example.rainroute.ui.tripName
+import com.example.rainroute.ui.TripCredit
+import com.example.rainroute.ui.RouteLegend
+import com.example.rainroute.ui.RoundButton
+import com.example.rainroute.ui.weatherLabel
+import com.example.rainroute.ui.map.RainOverlay
 import kotlinx.coroutines.launch
 
 // The screens that can be shown in the panel under the top bar.
 enum class Screen { LOGIN, PROFILE, SEARCH, RESULTS, DETAIL, SAVED }
+
+private val SheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 
 // The layout follows a map app: the map fills the screen, the functions are buttons
 // that float over the top of it, and each function opens in a panel under them.
@@ -62,6 +76,7 @@ fun RainRouteApp(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var radarReplay by remember(repository) { mutableStateOf(false) }
+    var observation by remember(repository) { mutableStateOf<RadarPreview?>(null) }
 
     // The app opens on the map with the panel folded away. `screen` is what the panel
     // shows when it is open; folding the panel does not forget it.
@@ -78,6 +93,7 @@ fun RainRouteApp(
     var rainAvoidance by remember { mutableStateOf(Preferences().rainAvoidance) }
     // The last search, and the routes it found.
     var request by remember { mutableStateOf<SearchRequest?>(null) }
+    var searchedAt by remember { mutableStateOf(seoulNow()) }
     var routes by remember { mutableStateOf(listOf<Route>()) }
     // The route that is open on the detail screen, and the search it came from
     // (a saved route brings its own).
@@ -206,18 +222,19 @@ fun RainRouteApp(
             radarReplay = radarReplay
         )
         request = newRequest
+        searchedAt = seoulNow()
         screen = Screen.RESULTS
         searchNumber++
         val thisSearch = searchNumber
+        isLoading = true
+        errorMessage = null
         scope.launch {
-            isLoading = true
-            errorMessage = null
             var found = listOf<Route>()
             var error: String? = null
             try {
                 found = repository.findRoutes(newRequest)
             } catch (e: Exception) {
-                error = "경로를 불러오지 못했습니다: ${e.message}"
+                error = "Could not load routes: ${e.message}"
             }
             // The form stays filled in, so a second search can start while this one
             // is still running. Only the newest one shows its result.
@@ -280,186 +297,176 @@ fun RainRouteApp(
         panelOpen = true
     }
 
-    // The button of the function that is open in the panel.
-    val selectedItem: TopItem? = when {
-        !panelOpen -> null
-        screen == Screen.PROFILE -> TopItem.PROFILE
-        screen == Screen.SAVED -> TopItem.SAVED
-        screen == Screen.DETAIL -> if (detailFrom == Screen.SAVED) TopItem.SAVED else TopItem.ROUTES
-        screen == Screen.LOGIN -> when {
-            loginForSaved -> TopItem.SAVED
-            // "로그인하고 이 경로 저장" on a route.
-            loginFrom == Screen.DETAIL -> if (detailFrom == Screen.SAVED) TopItem.SAVED else TopItem.ROUTES
-            else -> TopItem.PROFILE
-        }
-        else -> TopItem.ROUTES
-    }
     // A route is drawn on the map once the user has chosen it. Folding the panel
     // keeps it there, and so does logging in to save it.
     val showsRoute = screen == Screen.DETAIL || (screen == Screen.LOGIN && loginFrom == Screen.DETAIL)
     val routeOnMap = if (showsRoute) selectedRoute else null
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        // How much of the top of the map the buttons and the panel cover, in pixels.
-        var coveredTop by remember { mutableIntStateOf(0) }
-        // The panel leaves part of the map free, so a chosen route can be seen under it.
-        val panelMaxHeight = maxHeight * (if (screen == Screen.DETAIL) 0.45f else 0.6f)
+        val results = panelOpen && screen == Screen.RESULTS
+        val detail = panelOpen && screen == Screen.DETAIL
+        val folded = !panelOpen && screen == Screen.DETAIL
+        val accountPage = panelOpen && screen in listOf(Screen.PROFILE, Screen.LOGIN, Screen.SAVED)
+        val sheetHeight = when {
+            detail -> maxHeight * .62f
+            results -> maxHeight - (maxHeight * .23f).coerceIn(minOf(124.dp, maxHeight * .45f), maxHeight)
+            else -> 0.dp
+        }
+        val mapHeight = maxHeight - sheetHeight + if (detail || results) 18.dp else 0.dp
 
         RouteMap(
             route = routeOnMap,
-            coveredTop = with(density) { coveredTop.toDp() },
+            coveredTop = if (folded) 90.dp else 0.dp,
             nativeAppKey = mapKey,
-            modifier = Modifier.fillMaxSize()
+            compact = detail || results,
+            modifier = Modifier.fillMaxWidth().height(mapHeight)
         )
-
-        // The profile and the login screen are pages of their own that cover the map.
-        val accountPage = panelOpen && (screen == Screen.PROFILE || screen == Screen.LOGIN)
-        if (!accountPage && repository is BackendRainRouteRepository) {
-            RadarControl(
-                replay = radarReplay,
-                onReplayChange = { radarReplay = it },
-                load = repository::radarPreview,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
-            )
+        if ((results && !isLoading && errorMessage == null && routes.any { (it.rainMinutes ?: 0) > 0 }) ||
+            ((detail || folded) && (selectedRoute?.rainMinutes ?: 0) > 0)) {
+            RainOverlay(Modifier.fillMaxWidth().height(mapHeight))
         }
-
-        if (!accountPage) Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { coveredTop = it.height }
-                .padding(12.dp)
-        ) {
-            TopBar(
-                selected = selectedItem,
-                username = username,
-                onSelect = { openFromTop(it) }
-            )
-
-            if (panelOpen) {
-                Surface(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = panelMaxHeight),
-                    shape = RoundedCornerShape(16.dp),
-                    shadowElevation = 4.dp
-                ) {
-                    Column {
-                        // The screen takes what is left after the handle under it.
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                            when (screen) {
-                                // These two are pages of their own, see below.
-                                Screen.LOGIN, Screen.PROFILE -> Unit
-
-                                Screen.SEARCH -> SearchScreen(
-                                    form = searchForm,
-                                    onFormChange = { searchForm = it },
-                                    suggestPlaces = { query -> repository.suggestPlaces(query) },
-                                    onSearch = { search() }
-                                )
-
-                                Screen.RESULTS -> {
-                                    val currentRequest = request
-                                    // Always in the order of the current setting, so moving the
-                                    // slider on the profile page re-sorts the routes already found.
-                                    val ranked = remember(routes, rainAvoidance) { rankRoutes(routes, rainAvoidance) }
-                                    if (currentRequest != null) {
-                                        ResultsScreen(
-                                            request = currentRequest,
-                                            routes = ranked,
-                                            isLoading = isLoading,
-                                            errorMessage = errorMessage,
-                                            onSelectRoute = { route ->
-                                                selectedRoute = route
-                                                detailRequest = currentRequest
-                                                detailFrom = Screen.RESULTS
-                                                screen = Screen.DETAIL
-                                            },
-                                            onBack = { goBack() }
-                                        )
-                                    }
-                                }
-
-                                Screen.DETAIL -> {
-                                    val route = selectedRoute
-                                    val currentRequest = detailRequest
-                                    if (route != null && currentRequest != null) {
-                                        RouteDetailScreen(
-                                            route = route,
-                                            canSave = username.isNotEmpty(),
-                                            onSave = { name ->
-                                                val owner = username
-                                                scope.launch {
-                                                    repository.saveRoute(owner, name, currentRequest, route)
-                                                    val routes = repository.getSavedRoutes(owner)
-                                                    if (username == owner) {
-                                                        savedRoutes = routes
-                                                        Toast.makeText(context, "경로를 저장했습니다", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                }
-                                            },
-                                            // Comes back to this route after logging in, so it can be saved.
-                                            onLogin = { openLogin() },
-                                            onBack = { goBack() }
-                                        )
-                                    }
-                                }
-
-                                Screen.SAVED -> SavedRoutesScreen(
-                                    savedRoutes = savedRoutes,
-                                    onOpen = { saved ->
-                                        detailRequest = saved.request
-                                        selectedRoute = saved.route
-                                        detailFrom = Screen.SAVED
-                                        screen = Screen.DETAIL
-                                    },
-                                    onRename = { saved, newName ->
-                                        val owner = username
-                                        scope.launch {
-                                            repository.renameSavedRoute(owner, saved.id, newName)
-                                            val routes = repository.getSavedRoutes(owner)
-                                            if (username == owner) savedRoutes = routes
-                                        }
-                                    },
-                                    onDelete = { saved ->
-                                        val owner = username
-                                        scope.launch {
-                                            repository.deleteSavedRoute(owner, saved.id)
-                                            val routes = repository.getSavedRoutes(owner)
-                                            if (username == owner) savedRoutes = routes
-                                        }
-                                    },
-                                    onBack = { goBack() }
-                                )
-                            }
-                        }
-                        PanelHandle(onClick = { panelOpen = false })
-                    }
+        if (!accountPage && (results || (!panelOpen && !folded))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                TopBar(if (results) TopItem.ROUTES else null, username, onSelect = {
+                    if (results && it == TopItem.ROUTES) goBack() else openFromTop(it)
+                }, request = if (results) request else null,
+                    weather = observation?.takeIf { it.replay == request?.radarReplay }?.weatherLabel())
+                if (!panelOpen && repository is BackendRainRouteRepository) {
+                    RadarControl(replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview,
+                        onObservation = { observation = it })
                 }
             }
         }
-
+        if (!panelOpen && !folded) {
+            Surface(onClick = { openFromTop(TopItem.ROUTES) },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(20.dp), shadowElevation = 5.dp) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Umbrella(true)
+                    Column(Modifier.weight(1f)) {
+                        Text("Rain-aware routes in Seoul", style = MaterialTheme.typography.titleSmall)
+                        Text("Compare trips by how much rain you’ll walk through.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("→", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+        if (panelOpen && screen == Screen.SEARCH) {
+            Surface(modifier = Modifier.fillMaxWidth().heightIn(max = maxHeight * .86f),
+                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
+                color = MaterialTheme.colorScheme.background, shadowElevation = 6.dp) {
+                SearchScreen(searchForm, { searchForm = it }, repository::suggestPlaces, { search() }, onBack = { goBack() })
+            }
+        }
+        if (detail || folded) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackButton { panelOpen = true; goBack() }
+                    if (folded) Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
+                        Text("${detailRequest?.origin} → ${detailRequest?.destination}", Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (folded) RoundButton("Saved routes", false, onClick = { openFromTop(TopItem.SAVED) }) {
+                        Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_star), null)
+                    }
+                }
+                if (folded) RouteLegend()
+            }
+        }
+        val route = selectedRoute
+        val currentRequest = detailRequest
+        val departure = currentRequest?.departure ?: if (detailFrom == Screen.RESULTS) searchedAt else null
+        if (folded && route != null) {
+            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), shape = SheetShape, shadowElevation = 6.dp) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${tripName(route)} · ${route.totalMinutes} min", style = MaterialTheme.typography.titleSmall)
+                        val arrival = departure?.plusMinutes(route.totalMinutes.toLong())?.format(tripClock)
+                        Text(rainAdvice(route) + (arrival?.let { " · Arrive $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                        route.rainSource?.let { TripCredit(it) }
+                    }
+                    Button(onClick = { panelOpen = true }) { Text("Show details") }
+                }
+            }
+        }
+        if (results || detail) Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetHeight),
+            shape = SheetShape, color = MaterialTheme.colorScheme.background, shadowElevation = 6.dp
+        ) {
+            Column {
+                PanelHandle(onClick = { panelOpen = false })
+                if (results) {
+                    val ranked = remember(routes, rainAvoidance) { rankRoutes(routes, rainAvoidance) }
+                    ResultsScreen(ranked, rainAvoidance, ::changeRainAvoidance, isLoading, errorMessage) {
+                        selectedRoute = it
+                        detailRequest = request?.copy(rainAvoidance = rainAvoidance)
+                        detailFrom = Screen.RESULTS
+                        screen = Screen.DETAIL
+                    }
+                } else if (route != null && currentRequest != null) {
+                    RouteDetailScreen(route, departure, username.isNotEmpty(), onSave = { name ->
+                        val owner = username
+                        scope.launch {
+                            repository.saveRoute(owner, name, currentRequest.copy(departure = departure), route)
+                            val refreshed = repository.getSavedRoutes(owner)
+                            if (username == owner) {
+                                savedRoutes = refreshed
+                                Toast.makeText(context, "Route saved", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }, onLogin = { openLogin() })
+                }
+            }
+        }
         if (accountPage) {
-            // The map stays underneath, so it does not have to load again afterwards.
-            Surface(modifier = Modifier.fillMaxSize()) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 when (screen) {
+                    Screen.SAVED -> SavedRoutesScreen(
+                        savedRoutes = savedRoutes,
+                        onFindRoute = { show(Screen.SEARCH) },
+                        onOpen = { saved ->
+                            detailRequest = saved.request
+                            selectedRoute = saved.route
+                            detailFrom = Screen.SAVED
+                            screen = Screen.DETAIL
+                        },
+                        onRename = { saved, newName ->
+                            val owner = username
+                            scope.launch {
+                                repository.renameSavedRoute(owner, saved.id, newName)
+                                val routes = repository.getSavedRoutes(owner)
+                                if (username == owner) savedRoutes = routes
+                            }
+                        },
+                        onDelete = { saved ->
+                            val owner = username
+                            scope.launch {
+                                repository.deleteSavedRoute(owner, saved.id)
+                                val routes = repository.getSavedRoutes(owner)
+                                if (username == owner) savedRoutes = routes
+                            }
+                        },
+                        onBack = { goBack() }
+                    )
                     Screen.LOGIN -> LoginScreen(
+                        showDemoHint = repository is com.example.rainroute.data.FakeRainRouteRepository,
                         errorMessage = loginError,
                         isLoading = isLoggingIn,
                         onLogin = { name, password ->
-                            signIn(name, "아이디 또는 비밀번호가 올바르지 않습니다.") {
+                            signIn(name, "Incorrect ID or password.") {
                                 repository.login(name, password)
                             }
                         },
                         onRegister = { name, password ->
-                            signIn(name, "계정을 만들 수 없습니다. 다른 아이디를 사용해 보세요.") {
+                            signIn(name, "Could not create the account. Try a different ID.") {
                                 val created = repository.register(name, password)
                                 if (created) {
                                     // A new account has no preferences yet, so it starts with
                                     // what the guest has already chosen on the profile screen.
                                     repository.savePreferences(name, Preferences(rainAvoidance))
                                 }
+
                                 created
                             }
                         },

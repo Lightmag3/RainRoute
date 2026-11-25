@@ -63,7 +63,7 @@ class BackendRainRouteRepositoryTest {
         assertEquals(24, route.totalMinutes)
         assertEquals(8, route.rainMinutes)
         assertEquals(5.0, route.rainScore!!, 0.0)
-        assertEquals("기상청 레이더 자료를 재가공", route.rainSource)
+        assertEquals("KMA radar data, processed by RainRoute", route.rainSource)
 
         val sent = server.requests.single()
         assertEquals("POST /api/mad/routes HTTP/1.1", sent.line)
@@ -92,7 +92,7 @@ class BackendRainRouteRepositoryTest {
             repository("http://127.0.0.1:1").findRoutes(SearchRequest("집", "학교", null, RainAvoidance.MEDIUM))
             fail("expected an error")
         } catch (e: RainRouteException) {
-            assertEquals("경로 서버에 연결할 수 없습니다. 서버 실행 상태와 주소를 확인해 주세요.", e.message)
+            assertEquals("Could not connect to the route server. Check the address and that the server is running.", e.message)
         }
     }
 

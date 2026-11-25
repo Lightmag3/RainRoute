@@ -17,7 +17,7 @@ class KakaoGateway(
 ) {
     fun search(text: String): List<Place> {
         val query = text.trim()
-        if (query.isBlank()) throw ApiException(422, "empty_query", "장소 검색어는 1~100자로 입력해 주세요.")
+        if (query.isBlank()) throw ApiException(422, "empty_query", "Enter a place name between 1 and 100 characters.")
         val addresses = addressPlaces(query, exact = true)
         if (addresses.isNotEmpty()) return addresses
         return keywordPlaces(query)
@@ -52,7 +52,7 @@ class KakaoGateway(
             "start_x" to a.point.lon, "start_y" to a.point.lat, "end_x" to b.point.lon, "end_y" to b.point.lat,
             "input_coord" to "WGS84", "output_coord" to "WGS84", "s_name" to a.name, "e_name" to b.name,
         ))
-        if (response.path("status").asText("") != "OK") throw ApiException(404, "routing_unavailable", "해당 구간의 경로를 찾지 못했습니다.")
+        if (response.path("status").asText("") != "OK") throw ApiException(404, "routing_unavailable", "No route was found for this leg.")
         try {
             if (request.mode == "walking") {
                 val source = response.required("route")
@@ -60,7 +60,7 @@ class KakaoGateway(
                 return listOf(bundle("walk", request, legs, source.required("properties")))
             }
             val result = response.required("routes").take(3).mapIndexed { index, source -> transit(source, request, index) }
-            if (result.isEmpty()) throw ApiException(404, "routing_unavailable", "대중교통 경로를 찾지 못했습니다.")
+            if (result.isEmpty()) throw ApiException(404, "routing_unavailable", "No public transit route was found.")
             return result
         } catch (_: IllegalArgumentException) { throw format() }
     }
@@ -69,8 +69,8 @@ class KakaoGateway(
         val ride = steps(source.required("steps"))
         if (ride.isEmpty()) throw format()
         val first = ride.first().geometry.first(); val last = ride.last().geometry.last()
-        val access = connection(request.origin, Place("board", "첫 승차 지점", "", first, "kakao"))
-        val egress = connection(Place("alight", "마지막 하차 지점", "", last, "kakao"), request.destination)
+        val access = connection(request.origin, Place("board", "First boarding point", "", first, "kakao"))
+        val egress = connection(Place("alight", "Last alighting point", "", last, "kakao"), request.destination)
         val p = source.required("properties")
         val extra = (number(p, "totalTime") - (access + ride + egress).sumOf(Leg::seconds)).coerceAtLeast(0.0)
         val timed = access.toMutableList()
@@ -80,7 +80,7 @@ class KakaoGateway(
                 added = true
                 val station = leg.mode == "SUBWAY"
                 timed += Leg(
-                    "승차 대기 (제공자 예상시간 차이)", if (station) "INDOOR" else "WAIT", extra,
+                    "Wait to board (estimated from the scheduled trip time)", if (station) "INDOOR" else "WAIT", extra,
                     listOf(leg.geometry.first()), stationWait = station,
                 )
             }
@@ -122,7 +122,7 @@ class KakaoGateway(
         val geometry = legs.flatMap(Leg::geometry)
         val segments = legs.map { Segment(shortName(it.label), it.kind(), it.seconds / 60, it.geometry, null) }
         val minutes = legs.sumOf(Leg::seconds) / 60
-        if (minutes > 180 || geometry.size > 20000) throw ApiException(422, "route_duration", "지원 범위를 넘는 경로입니다.")
+        if (minutes > 180 || geometry.size > 20000) throw ApiException(422, "route_duration", "This route exceeds the supported duration or size.")
         val route = Route(shortName("${query.origin.name} → ${query.destination.name}"), segments, (0..6).toList(), null, 30, 250.0, false)
         val fare = if (query.mode == "walking") 0 else p.path("fare").path("value").takeIf(JsonNode::isNumber)?.intValue()
         val notes = listOf("실제 카카오 경로와 예상 소요시간입니다.", "승차 대기는 제공자 시간 차이로 추정하며 누락될 수 있습니다.",
@@ -148,7 +148,7 @@ class KakaoGateway(
     }
 
     private fun get(path: String, params: Map<String, *>): JsonNode {
-        if (properties.kakaoKey.isBlank()) throw ApiException(503, "missing_kakao_api_key", "카카오 API 키가 설정되지 않았습니다.")
+        if (properties.kakaoKey.isBlank()) throw ApiException(503, "missing_kakao_api_key", "The Kakao API key is not configured.")
         val payload = http.get("https://dapi.kakao.com/v2/$path", params, mapOf("Authorization" to "KakaoAK ${properties.kakaoKey}"), 8_000_000)
         return try { json.readTree(payload) ?: throw format() } catch (_: Exception) { throw format() }
     }
@@ -166,5 +166,5 @@ class KakaoGateway(
         return 6371008.8 * 2 * asin(sqrt(h.coerceIn(0.0, 1.0)))
     }
 
-    private fun format() = ApiException(502, "invalid_kakao_response", "카카오 경로 응답 형식을 확인할 수 없습니다.")
+    private fun format() = ApiException(502, "invalid_kakao_response", "Unrecognized Kakao route response.")
 }

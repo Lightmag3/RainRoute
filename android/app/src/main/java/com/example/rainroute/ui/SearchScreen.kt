@@ -1,6 +1,5 @@
 package com.example.rainroute.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.R
 import com.example.rainroute.data.PlaceSuggestion
@@ -64,6 +65,7 @@ fun SearchScreen(
     // Looks up places for the text typed so far.
     suggestPlaces: suspend (String) -> List<PlaceSuggestion>,
     onSearch: () -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -72,34 +74,42 @@ fun SearchScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        PlaceField(
-            label = "출발지",
-            text = form.origin,
-            picked = form.originPoint != null,
-            onTextChange = { onFormChange(form.copy(origin = it, originPoint = null)) },
-            onPick = { onFormChange(form.copy(origin = it.name, originPoint = it.point)) },
-            suggestPlaces = suggestPlaces
-        )
-        PlaceField(
-            label = "도착지",
-            text = form.destination,
-            picked = form.destinationPoint != null,
-            onTextChange = { onFormChange(form.copy(destination = it, destinationPoint = null)) },
-            onPick = { onFormChange(form.copy(destination = it.name, destinationPoint = it.point)) },
-            suggestPlaces = suggestPlaces
-        )
+        ScreenHeader("Find a route", onBack)
+        PaperCard {
+            PlaceField(
+                label = "From",
+                origin = true,
+                text = form.origin,
+                picked = form.originPoint != null,
+                onTextChange = { onFormChange(form.copy(origin = it, originPoint = null)) },
+                onPick = { onFormChange(form.copy(origin = it.name, originPoint = it.point)) },
+                suggestPlaces = suggestPlaces
+            )
+            PlaceField(
+                label = "To",
+                text = form.destination,
+                picked = form.destinationPoint != null,
+                onTextChange = { onFormChange(form.copy(destination = it, destinationPoint = null)) },
+                onPick = { onFormChange(form.copy(destination = it.name, destinationPoint = it.point)) },
+                suggestPlaces = suggestPlaces
+            )
+        }
 
-        DepartureTimePicker(
-            departure = form.departure,
-            onChange = { onFormChange(form.copy(departure = it)) }
-        )
+        PaperCard {
+            DepartureTimePicker(
+                departure = form.departure,
+                onChange = { onFormChange(form.copy(departure = it)) }
+            )
+        }
 
         Button(
             onClick = onSearch,
             enabled = form.origin.isNotBlank() && form.destination.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Text("경로 찾기")
+            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp))
+            Text("Find routes", Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -109,6 +119,7 @@ fun SearchScreen(
 @Composable
 private fun PlaceField(
     label: String,
+    origin: Boolean = false,
     text: String,
     // True when the text is a place that was picked from the list.
     picked: Boolean,
@@ -135,6 +146,10 @@ private fun PlaceField(
         value = text,
         onValueChange = onTextChange,
         label = { Text(label) },
+        leadingIcon = { Text("●", color = if (origin) androidx.compose.ui.graphics.Color(0xFF54966E)
+            else androidx.compose.ui.graphics.Color(0xFFC15C61)) },
+        keyboardOptions = KeyboardOptions(imeAction = if (origin) ImeAction.Next else ImeAction.Done),
+        shape = RoundedCornerShape(12.dp),
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
@@ -206,20 +221,20 @@ private fun DepartureTimePicker(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // The time the arrows show, also while it is simply "now".
-            Text(departureLabel(shown), modifier = Modifier.weight(1f))
+            Text(tripDeparture(shown), modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = { onChange(null) }, enabled = chosen != null) {
-                Text("지금 출발")
+                Text("Leave now")
             }
         }
         Surface(
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.background,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Stepper(
-                    text = dayLabel(shown.toLocalDate(), now.toLocalDate(), short = true),
-                    name = "날짜",
+                    text = if (shown.toLocalDate() == now.toLocalDate()) "Today" else "${shown.dayOfMonth}",
+                    name = "Day",
                     // There is no day before today.
                     canGoBack = shown.toLocalDate().isAfter(now.toLocalDate()),
                     onBack = { goTo(shown.minusDays(1)) },
@@ -227,16 +242,16 @@ private fun DepartureTimePicker(
                     onForward = { goTo(shown.plusDays(1)) }
                 )
                 Stepper(
-                    text = "${shown.hour}시",
-                    name = "시간",
+                    text = "%02d".format(shown.hour),
+                    name = "Hour",
                     canGoBack = shown.isAfter(now),
                     onBack = { goTo(shown.minusHours(1)) },
                     canGoForward = !shown.plusHours(1).isAfter(latest),
                     onForward = { goTo(shown.plusHours(1)) }
                 )
                 Stepper(
-                    text = "${shown.minute}분",
-                    name = "분",
+                    text = "%02d".format(shown.minute),
+                    name = "Minute",
                     canGoBack = shown.isAfter(now),
                     onBack = { goTo(shown.minusMinutes(minutesBack)) },
                     canGoForward = !shown.plusMinutes(minutesForward).isAfter(latest),
@@ -244,6 +259,7 @@ private fun DepartureTimePicker(
                 )
             }
         }
+        Text("5-minute steps · up to 6 days ahead", style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -258,21 +274,25 @@ private fun RowScope.Stepper(
     canGoForward: Boolean,
     onForward: () -> Unit
 ) {
-    Row(
+    Column(
         modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        StepperArrow(R.drawable.ic_chevron_left, "$name 앞당기기", canGoBack, onBack)
-        // On one line; if it ever does not fit, the "…" shows that something is missing.
-        Text(
-            text,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-        StepperArrow(R.drawable.ic_chevron_right, "$name 늦추기", canGoForward, onForward)
+        Text(name, style = MaterialTheme.typography.labelSmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepperArrow(R.drawable.ic_chevron_left, "Previous $name", canGoBack, onBack)
+            // On one line; if it ever does not fit, the "…" shows that something is missing.
+            Text(
+                text,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            StepperArrow(R.drawable.ic_chevron_right, "Next $name", canGoForward, onForward)
+        }
     }
 }
 

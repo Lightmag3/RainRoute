@@ -61,15 +61,15 @@ internal fun journeyToRoute(
                     val name = legs.map { it.label }.firstOrNull { it.isNotBlank() }
                     when {
                         // Kakao's own words for a walk underground, such as "지하보도 이용".
-                        name != null && name.contains("지하") -> "${distanceLabel(meters)} 지하로 걷기"
+                        name != null && name.contains("지하") -> "Walk underground for ${distanceLabel(meters)}"
                         // Named after the walkway when it has a name ("피마길 120m").
                         name != null -> "$name ${distanceLabel(meters)}"
-                        else -> "지붕 있는 길 ${distanceLabel(meters)}"
+                        else -> "Covered walkway · ${distanceLabel(meters)}"
                     }
                 }
-                mode == LegMode.WALK -> "${distanceLabel(meters)} 걷기"
+                mode == LegMode.WALK -> "Walk ${distanceLabel(meters)}"
                 // A single step inside a station says where it goes ("5번 출구까지 ...").
-                mode == LegMode.INDOOR && legs.size > 1 -> "${distanceLabel(meters)} 실내 이동"
+                mode == LegMode.INDOOR && legs.size > 1 -> "Walk indoors for ${distanceLabel(meters)}"
                 else -> legs.first().label
             },
             // A real step is never shown as 0 minutes, and never with more rain than time.
@@ -100,7 +100,7 @@ internal fun journeyToRoute(
         note = note,
         peakRainRate = rain?.peakRainRate,
         rainScore = if (rain == null) null else rainScore,
-        rainSource = rain?.let { "기상청 「레이더 강수량(HSR)」을 RainRoute 팀이 재가공" },
+        rainSource = rain?.let { "KMA radar rainfall (HSR), processed by RainRoute" },
     )
 }
 

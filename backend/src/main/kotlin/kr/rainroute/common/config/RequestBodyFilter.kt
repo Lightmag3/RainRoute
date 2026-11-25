@@ -27,7 +27,7 @@ class RequestBodyFilter(private val json: ObjectMapper) : OncePerRequestFilter()
             response.contentType = "application/problem+json"
             response.characterEncoding = "UTF-8"
             response.outputStream.write(json.writeValueAsBytes(mapOf(
-                "status" to 413, "code" to "body_too_large", "detail" to "요청은 8MB 이하여야 합니다.",
+                "status" to 413, "code" to "body_too_large", "detail" to "The request must not exceed 8 MB.",
             )))
             return
         }

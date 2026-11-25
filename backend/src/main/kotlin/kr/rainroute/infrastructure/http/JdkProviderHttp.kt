@@ -48,23 +48,23 @@ class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
         } catch (_: InterruptedException) {
             body.cancel(); pending?.cancel(true)
             Thread.currentThread().interrupt()
-            throw ApiException(503, "provider_interrupted", "제공자 연결이 중단되었습니다.")
+            throw ApiException(503, "provider_interrupted", "The connection to the data provider was interrupted.")
         } catch (error: ExecutionException) {
             body.cancel()
             var cause = error.cause
             while (cause is CompletionException && cause.cause != null) cause = cause.cause
             if (cause is ApiException) throw cause
             if (cause is HttpTimeoutException) throw timedOut()
-            throw ApiException(503, "provider_network_error", "네트워크 연결 상태를 확인해 주세요.")
+            throw ApiException(503, "provider_network_error", "Check the connection to the data provider.")
         }
     }
 
     private fun checkStatus(status: Int) {
-        if (status == 401 || status == 403) throw ApiException(502, "provider_auth_error", "제공자 API 키와 사용 권한을 확인해 주세요.")
-        if (status == 429) throw ApiException(503, "provider_quota", "제공자 API 호출 한도를 초과했습니다.")
-        if (status !in 200..299) throw ApiException(502, "provider_error", "제공자 응답 오류입니다. 잠시 후 다시 시도해 주세요.")
+        if (status == 401 || status == 403) throw ApiException(502, "provider_auth_error", "Check the data provider API key and permissions.")
+        if (status == 429) throw ApiException(503, "provider_quota", "The data provider request limit was reached.")
+        if (status !in 200..299) throw ApiException(502, "provider_error", "The data provider returned an error. Try again later.")
     }
 
-    private fun timedOut() = ApiException(504, "provider_timeout", "제공자 응답이 지연되고 있습니다.")
+    private fun timedOut() = ApiException(504, "provider_timeout", "The data provider timed out.")
     private fun encode(text: String): String = URLEncoder.encode(text, Charsets.UTF_8)
 }

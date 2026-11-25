@@ -34,11 +34,11 @@ class RadarControlTest {
                 )
             }
         }
-        compose.onNodeWithText("레이더").performClick()
+        compose.onNodeWithText("KMA radar", substring = true).performClick()
 
-        compose.onNodeWithText("과거 관측 재생").performClick()
+        compose.onNodeWithText("Replay observation").performClick()
 
-        compose.onNodeWithContentDescription("서울 주변 500m 격자 강수 관측").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Rainfall around Seoul on a 500 m grid").assertIsDisplayed()
         compose.runOnIdle { assertTrue(replay.value) }
     }
 }

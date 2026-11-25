@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         if (!granted) {
             Toast.makeText(
                 this,
-                "로컬 네트워크 권한이 없어서 경로 서버에 연결할 수 없습니다. 설정에서 이 앱의 로컬 네트워크 권한을 허용해 주세요.",
+                "Allow local network access in Settings so RainRoute can reach the route server.",
                 Toast.LENGTH_LONG
             ).show()
         }
