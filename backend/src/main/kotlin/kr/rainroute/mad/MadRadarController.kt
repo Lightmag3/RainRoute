@@ -36,10 +36,10 @@ class MadRadarController(private val kma: KmaGateway) {
         @RequestParam(defaultValue = "false") replay: Boolean,
         @RequestParam(name = "lead_minutes", defaultValue = "0") leadMinutes: Int = 0,
     ): ResponseEntity<RadarPreview> {
-        if (leadMinutes !in 0..120) throw ApiException(422, "invalid_radar_lead", "레이더 시각은 관측 후 0~120분입니다.")
+        if (leadMinutes !in 0..120) throw ApiException(422, "invalid_radar_lead", "Forecast lead must be between 0 and 120 minutes.")
         val forecast = if (leadMinutes > 0) kma.load(replay) else null
         if (forecast != null && !forecast.canScoreRoutes) {
-            throw ApiException(503, "radar_motion_unavailable", "비구름의 이동을 추정할 수 없습니다.")
+            throw ApiException(503, "radar_motion_unavailable", "The movement of the rain clouds could not be estimated.")
         }
         val grid = forecast?.grid ?: kma.observation(replay)
         val area = RadarPreviewArea

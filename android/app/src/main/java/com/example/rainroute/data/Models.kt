@@ -45,7 +45,9 @@ data class RouteSegment(
     // A shortcut through a building, which can only be used while the building is open.
     val indoorShortcut: Boolean = false,
     // When that building is open. Null means not known, and then the route is not offered.
-    val openingHours: OpeningHours? = null
+    val openingHours: OpeningHours? = null,
+    val exposed: Boolean? = null,
+    val durationSeconds: Double? = null,
 )
 
 // When a building is open, the same every day. closes may be after midnight (then it is
@@ -82,7 +84,18 @@ data class Route(
     val rainSource: String? = null,
     val radarReplayAt: Instant? = null,
     val rainProbability: Double? = null,
+    val rainTimeline: List<RainMoment> = emptyList(),
+    val radarDepartureAt: Instant? = null,
 )
+
+data class RainMoment(val minute: Double, val rate: Double, val radarX: Double?, val radarY: Double?)
+data class WaitAdvice(val place: String, val minutes: Int)
+data class TimingOption(val departure: LocalDateTime, val arrival: LocalDateTime, val route: Route, val waits: List<WaitAdvice>)
+data class TimingResult(val routes: List<Route>, val options: List<TimingOption>, val note: String?)
+data class ExposureSection(val segmentIndex: Int, val startsInMinutes: Double, val durationMinutes: Double,
+    val rainMinutes: Double?, val peakRainRate: Double?)
+data class Exposure(val rainMinutes: Int?, val peakRainRate: Double?, val observedAt: Instant?,
+    val rainSource: String?, val note: String?, val sections: List<ExposureSection>)
 
 data class SearchRequest(
     val origin: String,

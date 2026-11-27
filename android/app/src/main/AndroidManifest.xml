@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".RainRouteApplication"
@@ -13,9 +14,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.RainRoute">
-        <!-- The screen redraws itself for these changes (rotation, dark mode, font size,
-             display size, language). If Android made the Activity again instead, the
-             login and the search would be lost: they are only kept in memory. -->
+        <receiver android:name=".commute.CommuteWidget" android:exported="false" android:label="@string/commute_widget">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/commute_widget_info" />
+        </receiver>
+        <!-- Preserve in-memory login and search state across configuration changes. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

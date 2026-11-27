@@ -81,7 +81,7 @@ internal fun remainingExposureLegs(request: SavedExposureRequest): List<Remainin
 
 private const val MAX_TRIP_SECONDS = 180 * 60
 
-private fun invalidSnapshot() = ApiException(422, "invalid_saved_route", "저장 경로의 길이 또는 진행 시간이 올바르지 않습니다.")
+private fun invalidSnapshot() = ApiException(422, "invalid_saved_route", "Invalid saved route length or elapsed time.")
 
 private fun tailOfPath(path: List<Point>, fraction: Double): List<Point> {
     if (fraction <= 0 || path.size < 2) return path

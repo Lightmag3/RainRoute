@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#2E4770" android:padding="12dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/commute_widget" android:textColor="#FFFFFF" android:textStyle="bold"/>
+    <TextView android:id="@+id/commute_status" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:textColor="#FFFFFF" android:textSize="13sp"/>
+</LinearLayout>

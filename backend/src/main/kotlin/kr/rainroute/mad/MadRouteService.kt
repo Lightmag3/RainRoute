@@ -96,23 +96,23 @@ class MadRouteService(
         val search = request.search
         val deadline = request.arriveBy?.atZone(seoul)?.toInstant()
         if (deadline != null && !deadline.isAfter(clock.instant())) {
-            return TimingResult(emptyList(), emptyList(), "도착 마감이 이미 지났습니다.")
+            return TimingResult(emptyList(), emptyList(), "The arrival deadline has already passed.")
         }
         val candidates = candidates(search)
         val now = clock.instant()
         val start = departureInstant(search.departure, now)
         val meetingDeadline = candidates.filter { deadline == null || !start.plusMillis((it.minutes * 60000).toLong()).isAfter(deadline) }
-        if (meetingDeadline.isEmpty()) return TimingResult(emptyList(), emptyList(), "도착 마감에 맞는 경로를 찾지 못했습니다.")
+        if (meetingDeadline.isEmpty()) return TimingResult(emptyList(), emptyList(), "No route meets the arrival deadline.")
         if (start.isAfter(now.plusSeconds(6000))) {
-            val note = "레이더 강수 추정은 앞으로 약 2시간까지 지원합니다."
+            val note = "Radar estimates cover only the next two hours."
             return TimingResult(unranked(meetingDeadline, note), emptyList(), note)
         }
         val forecast = try { kma.load(search.radarReplay) } catch (error: ApiException) {
-            val note = error.message ?: "현재 레이더 자료를 사용할 수 없습니다."
+            val note = error.message ?: "Radar data is currently unavailable."
             return TimingResult(unranked(meetingDeadline, note), emptyList(), note)
         }
         val reference = rank(search, meetingDeadline, now, start, forecast)
-        if (!forecast.canScoreRoutes) return TimingResult(reference, emptyList(), "비구름의 이동을 추정하기 어렵습니다.")
+        if (!forecast.canScoreRoutes) return TimingResult(reference, emptyList(), "The movement of the rain clouds could not be estimated.")
         val replayAt = forecast.grid.time.takeIf { search.radarReplay }
         val scoreStart = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)?.plus(Duration.between(now, start)) ?: start
         val options = meetingDeadline.flatMap { RouteTiming.evaluate(it, forecast, scoreStart) }
@@ -138,7 +138,7 @@ class MadRouteService(
                 TimedRoute(localTime(start.plusSeconds(shift)), localTime(start.plusMillis((choice.elapsedSeconds * 1000).toLong())),
                     route, choice.waits)
             }
-        val note = "30분 안에 비 노출을 더 줄일 수 있는 계획이 없습니다.".takeIf { best.isEmpty() }
+        val note = "No departure within the next 30 minutes reduces your time in rain.".takeIf { best.isEmpty() }
         return TimingResult(reference, best, note)
     }
 
@@ -162,7 +162,7 @@ class MadRouteService(
         }
         return SavedExposure(
             rain?.let { ceil(it.wetMinutes).toInt() }, rain?.peakRainRate, RAIN_SOURCE.takeIf { rain != null },
-            "저장 경로의 비 노출을 추정할 수 없습니다.".takeIf { rain == null }, forecast.grid.time, sections,
+            "Rain exposure could not be estimated for the remaining route.".takeIf { rain == null }, forecast.grid.time, sections,
         )
     }
 

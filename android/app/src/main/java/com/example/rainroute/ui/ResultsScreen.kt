@@ -36,6 +36,7 @@ internal fun ResultsScreen(
     onAvoidanceChange: (RainAvoidance) -> Unit,
     isLoading: Boolean,
     errorMessage: String?,
+    onTiming: () -> Unit,
     onSelectRoute: (Route) -> Unit
 ) {
     LazyColumn(
@@ -64,6 +65,9 @@ internal fun ResultsScreen(
                     listOf("Fastest first", "Routes re-sort instantly", "Driest first").forEach {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+                if (!isLoading && errorMessage == null && routes.isNotEmpty()) {
+                    TextButton(onClick = onTiming) { Text("Compare departure times") }
                 }
             }
         }

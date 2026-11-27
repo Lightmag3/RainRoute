@@ -11,6 +11,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val tripClock: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+internal const val NO_RAIN_INFO = "강수 정보 없음"
+internal fun exposureLabel(minutes: Int?): String = minutes?.let { "$it min in rain" } ?: NO_RAIN_INFO
 private val tripDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
 internal fun tripDeparture(departure: LocalDateTime?): String {
@@ -91,7 +93,7 @@ internal fun umbrellaCount(minutes: Int?): Int? = when {
 }
 
 internal fun rainAdvice(route: Route, detail: Boolean = false): String {
-    val minutes = route.rainMinutes ?: return "Rain estimate unavailable"
+    val minutes = route.rainMinutes ?: return NO_RAIN_INFO
     if (minutes == 0) return "Keep your umbrella closed"
     val rain = rainKind(route.peakRainRate)
     val first = route.segments.firstOrNull()

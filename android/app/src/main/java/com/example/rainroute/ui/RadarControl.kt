@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +38,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.rainroute.BuildConfig
@@ -46,6 +49,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val radarTime = DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm", Locale.ENGLISH)
     .withZone(ZoneId.of("Asia/Seoul"))
@@ -67,7 +71,7 @@ internal fun RadarPreview.weatherLabel(): String {
         cells.all { it == '4' } -> "No radar coverage"
         else -> "No rain detected in observed areas"
     }
-    val time = radarTimeLabel(observedAt)
+    val time = radarTimeLabel(validAt)
     return "$weather · KMA ${if (replay) "replay" else "radar"} $time KST"
 }
 
@@ -76,24 +80,27 @@ internal fun RadarPreview.weatherLabel(): String {
 internal fun RadarControl(
     replay: Boolean,
     onReplayChange: (Boolean) -> Unit,
-    load: suspend (Boolean) -> RadarPreview,
+    load: suspend (Boolean, Int) -> RadarPreview,
     modifier: Modifier = Modifier,
     onObservation: (RadarPreview?) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     var requestedReplay by remember { mutableStateOf(replay) }
+    var sliderMinutes by remember { mutableIntStateOf(0) }
+    var leadMinutes by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<RadarPreview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var replayAvailable by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(requestedReplay, refresh) {
+    var observation by remember { mutableStateOf<RadarPreview?>(null) }
+    LaunchedEffect(requestedReplay, leadMinutes, refresh) {
         preview = null
-        onObservation(null)
+        if (leadMinutes == 0) { observation = null; onObservation(null) }
         error = null
         try {
-            val frame = load(requestedReplay)
+            val frame = load(requestedReplay, leadMinutes)
             preview = frame
-            onObservation(frame)
+            if (leadMinutes == 0) { observation = frame; onObservation(frame) }
             replayAvailable = frame.replayAvailable
             onReplayChange(frame.replay)
         } catch (failure: RainRouteException) {
@@ -101,22 +108,27 @@ internal fun RadarControl(
         }
     }
 
-    val observation = preview
+    val current = observation
     Surface(onClick = { open = true }, modifier = modifier,
         shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
         Text(when {
-            observation == null -> if (error == null) "Loading radar…" else "Radar unavailable"
-            else -> observation.weatherLabel()
+            current == null -> if (error == null) "Loading radar…" else "Radar unavailable"
+            else -> current.weatherLabel()
         }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
     }
     if (!open) return
-    Dialog(onDismissRequest = { open = false }) {
+    fun close() { open = false; sliderMinutes = 0; leadMinutes = 0 }
+    Dialog(onDismissRequest = ::close) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Rain radar", style = MaterialTheme.typography.titleLarge)
+                Text("Forecast lead: $sliderMinutes min")
+                Slider(value = sliderMinutes.toFloat(), onValueChange = { sliderMinutes = it.roundToInt() },
+                    onValueChangeFinished = { leadMinutes = sliderMinutes }, valueRange = 0f..120f, steps = 23,
+                    modifier = Modifier.semantics { contentDescription = "Forecast lead in minutes" })
                 if (BuildConfig.DEBUG) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -152,7 +164,7 @@ internal fun RadarControl(
                     TextButton(onClick = { refresh++ }, enabled = frame != null || problem != null) {
                         Text(if (problem == null) "Refresh" else "Retry")
                     }
-                    TextButton(onClick = { open = false }) { Text("Close") }
+                    TextButton(onClick = ::close) { Text("Close") }
                 }
             }
         }
@@ -166,10 +178,10 @@ private fun RadarObservation(frame: RadarPreview) {
         val pixels = IntArray(frame.cells.length) { pixelColors[frame.cells[it] - '0'] }
         Bitmap.createBitmap(pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    val time = radarTimeLabel(frame.observedAt)
+    val time = radarTimeLabel(frame.validAt)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            if (frame.replay) "Replay · $time KST" else "Observed $time KST",
+            "${if (frame.replay) "Replay · " else ""}${if (frame.leadMinutes > 0) "Forecast" else "Observed"} $time KST",
             style = MaterialTheme.typography.bodyMedium,
             color = if (frame.replay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
@@ -194,7 +206,7 @@ private fun RadarObservation(frame: RadarPreview) {
         }
     }
     Text(
-        "KMA radar rainfall (HSR), processed by RainRoute",
+        frame.rainSource,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

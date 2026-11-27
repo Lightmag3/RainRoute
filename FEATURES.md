@@ -31,17 +31,20 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 - When no route could be ranked by rain, the reason is shown above the list (for example the radar is unavailable, or the departure is more than about two hours ahead).
 - Routes through a building that is closed or has unknown opening hours are left out (see Indoor shortcuts).
 - Tapping a route opens it and draws it on the map.
+- Compare departure times shows server-suggested departures and indoor waits; selecting one uses the supplied route without asking Kakao for it again.
 
 ## Route detail
 
 - The sheet shows the route name, duration, departure/arrival when known, fare, transfers and rain advice. The step timeline lists walking distances from available geometry, rain duration and peak intensity, covered stretches and building closing times.
 - **On the map**, the selected route is fitted to the visible area. Subway is sand, bus green, walking grey, indoor paths pale blue and rainy stretches navy. A green dot marks the start and a red dot the destination. Decorative rain follows the system animation setting. If live tiles are unavailable, a labelled illustration shows the route geometry when available; tap its label for diagnostics.
 - **Save this route** lets a signed-in user name and save the trip. Guests return to the same route after login.
+- The rainfall graph shows the server’s timeline when available. Start trip and Recheck rain use elapsed minutes to reassess the remaining steps against live radar, including for a saved route.
 
 ## Saved routes (★)
 
 - Needs an account. A guest who taps ★ is taken to the login page and then to the saved routes.
 - A full page with Open, inline Rename/Save name/Cancel, Delete and Find a new route. New saves show their date; older saves without a recorded date leave it blank.
+- Set a saved route as the weekday commute for the home-screen widget and optional pre-departure notifications. Both request exposure for the selected departure in Seoul time.
 
 ## Profile page
 
@@ -60,7 +63,7 @@ The route server does all of this; the app shows the result.
 - Each route is followed minute by minute. Only time spent outdoors counts: walking and waiting at a bus stop. Buses, subways, walks inside stations and covered walks count as dry.
 - **The amount of rain counts, not only the time in it.** Each outdoor minute adds the rain rate (mm/h) met there, and heavy rain counts more than proportionally (R × (1 + R/10)), so 5 minutes in a downpour weigh more than 10 minutes of drizzle. The ranking uses this score together with the travel time and the profile setting. The estimate also counts as less certain further ahead. The radar reaches about two hours ahead; later trips are sorted by time only, with a note.
 - **Minutes in rain** count any rain expected within about 250 m of the route. Peak intensity is shown as drizzle (below 0.1 mm/h), light (below 3), moderate (below 15), heavy (below 30), or very heavy rain.
-- Missing radar data is never treated as dry: such a route shows “Rain estimate unavailable”.
+- Missing radar data is never treated as dry: `rain_minutes: null` shows “강수 정보 없음”.
 - **Cells removed by KMA's quality control** are marked −20100 in the composite (a code missing from KMA's format sheet, which lists −20000, −25000 and −30000). They are scattered single cells, a different few percent in every frame (about 4% of the cells around Seoul on 2026-11-18), and when they counted as unknown, most routes in rainy weather had no rain estimate. Such a cell now takes the average of the known cells around it; with none known around it, it stays unknown.
 - This is an experimental estimate, not an official forecast. The app no longer shows the score or a sentence saying so.
 - **KMA must be credited.** The server sends processing attribution as `rain_source`; the app displays it alongside the route information. If KMA estimates arrive without a source, the app supplies its KMA processing credit (`RADAR_CREDIT` in `data/RainRouteJson.kt`).

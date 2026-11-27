@@ -29,7 +29,7 @@ class RainLabelsTest {
         fun route(rain: Int?, peak: Double?) = Route("r", "경로", 40, rain, 1500, 0, listOf(), peakRainRate = peak)
         assertEquals("6 min of light rain", rainAdvice(route(6, 2.4)))
         assertEquals("Keep your umbrella closed", rainAdvice(route(0, 0.0)))
-        assertEquals("Rain estimate unavailable", rainAdvice(route(null, null)))
+        assertEquals("강수 정보 없음", rainAdvice(route(null, null)))
     }
 
     @Test

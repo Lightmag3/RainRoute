@@ -54,6 +54,8 @@ import com.example.rainroute.ui.tripClock
 import com.example.rainroute.ui.tripName
 import com.example.rainroute.ui.PlaceLabels
 import com.example.rainroute.ui.TripCredit
+import com.example.rainroute.ui.TimingDialog
+import com.example.rainroute.commute.Commutes
 import com.example.rainroute.ui.RouteLegend
 import com.example.rainroute.ui.RoundButton
 import com.example.rainroute.ui.weatherLabel
@@ -100,6 +102,9 @@ fun RainRouteApp(
     // (a saved route brings its own).
     var selectedRoute by remember { mutableStateOf<Route?>(null) }
     var detailRequest by remember { mutableStateOf<SearchRequest?>(null) }
+    var optionArrival by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
+    var travelStarted by remember { mutableStateOf<Long?>(null) }
+    var compareDepartures by remember { mutableStateOf(false) }
     // Where the route search was left (the form or the list of results), so that
     // 길찾기 can carry on there after a visit to another function.
     var routeScreen by remember { mutableStateOf(Screen.SEARCH) }
@@ -174,6 +179,7 @@ fun RainRouteApp(
             loginError = null
             if (attempt()) {
                 username = name
+                Commutes.clearOtherOwner(context, name)
                 rainAvoidance = repository.getPreferences(name).rainAvoidance
                 // Carry on with what the user was doing before the login screen,
                 // unless they have already gone somewhere else in the meantime.
@@ -195,6 +201,7 @@ fun RainRouteApp(
     fun logOut() {
         // Back to a guest. The profile screen stays open and now offers to log in.
         repository.logout()
+        Commutes.clear(context)
         username = ""
         savedRoutes = listOf()
         rainAvoidance = Preferences().rainAvoidance
@@ -384,7 +391,7 @@ fun RainRouteApp(
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${tripName(route)} · ${route.totalMinutes} min", style = MaterialTheme.typography.titleSmall)
-                        val arrival = departure?.plusMinutes(route.totalMinutes.toLong())?.format(tripClock)
+                        val arrival = (optionArrival ?: departure?.plusMinutes(route.totalMinutes.toLong()))?.format(tripClock)
                         Text(rainAdvice(route) + (arrival?.let { " · Arrive $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
                         route.rainSource?.let { TripCredit(it) }
                     }
@@ -400,11 +407,21 @@ fun RainRouteApp(
                 PanelHandle(onClick = { panelOpen = false })
                 if (results) {
                     val ranked = remember(routes, rainAvoidance) { rankRoutes(routes, rainAvoidance) }
-                    ResultsScreen(ranked, rainAvoidance, ::changeRainAvoidance, isLoading, errorMessage) {
-                        selectedRoute = it
-                        detailRequest = request?.copy(rainAvoidance = rainAvoidance)
+                    val search = request?.copy(rainAvoidance = rainAvoidance)
+                    fun openRoute(chosen: Route, trip: SearchRequest?, arrival: java.time.LocalDateTime? = null) {
+                        selectedRoute = chosen
+                        detailRequest = trip
+                        optionArrival = arrival
+                        travelStarted = null
                         detailFrom = Screen.RESULTS
                         screen = Screen.DETAIL
+                    }
+                    ResultsScreen(ranked, rainAvoidance, ::changeRainAvoidance, isLoading, errorMessage,
+                        onTiming = { compareDepartures = true }) { openRoute(it, search) }
+                    if (compareDepartures && search != null) TimingDialog(search, repository,
+                        onDismiss = { compareDepartures = false }) { option ->
+                        compareDepartures = false
+                        openRoute(option.route, search.copy(departure = option.departure), option.arrival)
                     }
                 } else if (route != null && currentRequest != null) {
                     RouteDetailScreen(route, currentRequest, departure, username.isNotEmpty(), onSave = { name ->
@@ -417,7 +434,8 @@ fun RainRouteApp(
                                 Toast.makeText(context, "Route saved", Toast.LENGTH_SHORT).show()
                             }
                         }
-                    }, onLogin = { openLogin() })
+                    }, onLogin = { openLogin() }, repository = repository, travelStarted = travelStarted,
+                        onTravelStart = { travelStarted = it }, arrival = optionArrival)
                 }
             }
         }
@@ -425,9 +443,12 @@ fun RainRouteApp(
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 when (screen) {
                     Screen.SAVED -> SavedRoutesScreen(
+                        owner = username,
                         savedRoutes = savedRoutes,
                         onFindRoute = { show(Screen.SEARCH) },
                         onOpen = { saved ->
+                            optionArrival = null
+                            travelStarted = null
                             detailRequest = saved.request
                             selectedRoute = saved.route
                             detailFrom = Screen.SAVED
@@ -445,6 +466,7 @@ fun RainRouteApp(
                             val owner = username
                             scope.launch {
                                 repository.deleteSavedRoute(owner, saved.id)
+                                Commutes.clearForRoute(context, owner, saved.id)
                                 val routes = repository.getSavedRoutes(owner)
                                 if (username == owner) savedRoutes = routes
                             }

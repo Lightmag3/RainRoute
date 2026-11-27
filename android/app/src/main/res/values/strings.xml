@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">RainRoute</string>
+    <string name="commute_widget">RainRoute · Commute rain</string>
 </resources>

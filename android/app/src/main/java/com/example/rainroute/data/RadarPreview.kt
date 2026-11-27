@@ -11,6 +11,9 @@ internal data class RadarPreview(
     val width: Int,
     val height: Int,
     val cells: String,
+    val validAt: Instant,
+    val leadMinutes: Int,
+    val rainSource: String,
 ) {
     companion object {
         fun parse(json: JSONObject): RadarPreview {
@@ -28,7 +31,10 @@ internal data class RadarPreview(
                 json.getBoolean("replay_available"),
                 width,
                 height,
-                cells
+                cells,
+                Instant.parse(json.getString("valid_at")),
+                json.getInt("lead_minutes"),
+                json.getString("rain_source")
             )
         }
     }

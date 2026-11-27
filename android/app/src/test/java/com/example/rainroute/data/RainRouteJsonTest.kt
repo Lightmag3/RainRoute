@@ -133,11 +133,13 @@ class RainRouteJsonTest {
             id = "indoor-shortcut", name = "Building shortcut", totalMinutes = 37, rainMinutes = 3,
             fare = 1500, transfers = 0, note = null, peakRainRate = 1.5, rainScore = 3.45,
             rainSource = "Sample data",
+            radarDepartureAt = Instant.parse("2026-11-18T02:50:00Z"),
+            rainTimeline = listOf(RainMoment(0.5, 1.5, 15.5, 33.0), RainMoment(3.01, 0.0, null, null)),
             segments = listOf(
                 RouteSegment(SegmentType.WALK, "Walk to the building entrance", 3, 3, listOf(Point(37.5, 127.0), Point(37.501, 127.0)), peakRainRate = 1.5),
                 RouteSegment(
                     SegmentType.INDOOR_WALK, "Use the ground-floor passage in Central Building", 4, 0, covered = true,
-                    indoorShortcut = true, openingHours = OpeningHours(LocalTime.of(7, 0), LocalTime.of(23, 0))
+                    indoorShortcut = true, exposed = false, durationSeconds = 227.5, openingHours = OpeningHours(LocalTime.of(7, 0), LocalTime.of(23, 0))
                 )
             )
         )

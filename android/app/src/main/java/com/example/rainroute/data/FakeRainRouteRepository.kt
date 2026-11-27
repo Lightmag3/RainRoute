@@ -212,6 +212,12 @@ class FakeRainRouteRepository(
         return preferences[username] ?: Preferences()
     }
 
+    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult =
+        TimingResult(emptyList(), emptyList(), "Departure recommendations need live radar data.")
+
+    override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure =
+        Exposure(null, null, null, null, "Live radar is unavailable in sample mode.", emptyList())
+
     override suspend fun savePreferences(username: String, preferences: Preferences) {
         this.preferences[username] = preferences
     }

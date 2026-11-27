@@ -40,6 +40,28 @@ internal object RainRouteJson {
 
     fun routes(json: JSONObject): List<Route> = json.getJSONArray("routes").objects().map(::route)
 
+    fun timing(json: JSONObject) = TimingResult(routes(json), json.getJSONArray("options").objects().map { option ->
+        TimingOption(LocalDateTime.parse(option.getString("departure")), LocalDateTime.parse(option.getString("arrival")),
+            route(option.getJSONObject("route")), option.getJSONArray("waits").objects().map {
+                WaitAdvice(it.getString("place"), it.getInt("minutes"))
+            })
+    }, json.stringOrNull("note"))
+
+    fun exposureRequest(segments: List<RouteSegment>, departure: LocalDateTime?, elapsed: Double): JSONObject =
+        JSONObject().put("departure", departure?.toString()).put("elapsed_minutes", elapsed)
+            .put("segments", JSONArray(segments.map { step ->
+                JSONObject().put("type", step.type.name).put("minutes", step.minutes)
+                    .put("path", JSONArray(step.path.map(::point))).put("covered", step.covered)
+                    .put("exposed", step.exposed).put("duration_seconds", step.durationSeconds)
+            }))
+
+    fun exposure(json: JSONObject) = Exposure(json.intOrNull("rain_minutes"), json.doubleOrNull("peak_rain_rate"),
+        json.stringOrNull("observed_at")?.let(Instant::parse), json.stringOrNull("rain_source"), json.stringOrNull("note"),
+        json.getJSONArray("sections").objects().map {
+            ExposureSection(it.getInt("segment_index"), it.getDouble("starts_in_minutes"), it.getDouble("duration_minutes"),
+                it.doubleOrNull("rain_minutes"), it.doubleOrNull("peak_rain_rate"))
+        })
+
     fun route(route: Route): JSONObject = JSONObject().apply {
         put("id", route.id)
         put("name", route.name)
@@ -54,6 +76,10 @@ internal object RainRouteJson {
         put("rain_source", route.rainSource)
         put("radar_replay_at", route.radarReplayAt?.toString())
         put("rain_probability", route.rainProbability)
+        put("radar_departure_at", route.radarDepartureAt?.toString())
+        put("rain_timeline", JSONArray(route.rainTimeline.map {
+            JSONObject().put("minute", it.minute).put("rate", it.rate).put("radar_x", it.radarX).put("radar_y", it.radarY)
+        }))
     }
 
     fun route(json: JSONObject): Route = Route(
@@ -73,6 +99,13 @@ internal object RainRouteJson {
             ?: if (json.isNull("rain_minutes")) null else RADAR_CREDIT,
         radarReplayAt = json.stringOrNull("radar_replay_at")?.let(Instant::parse),
         rainProbability = json.doubleOrNull("rain_probability")?.takeIf { it in 0.0..1.0 },
+        radarDepartureAt = json.stringOrNull("radar_departure_at")?.let(Instant::parse),
+        rainTimeline = if (json.isNull("rain_timeline")) emptyList() else json.getJSONArray("rain_timeline").objects().map {
+            val minute = it.getDouble("minute")
+            val rate = it.getDouble("rate")
+            if (!minute.isFinite() || minute < 0 || !rate.isFinite() || rate < 0) throw org.json.JSONException("Invalid rain sample")
+            RainMoment(minute, rate, it.doubleOrNull("radar_x"), it.doubleOrNull("radar_y"))
+        },
     )
 
     private fun segment(segment: RouteSegment): JSONObject = JSONObject().apply {
@@ -82,6 +115,8 @@ internal object RainRouteJson {
         put("rain_minutes", segment.rainMinutes)
         put("path", JSONArray(segment.path.map(::point)))
         put("covered", segment.covered)
+        put("exposed", segment.exposed)
+        put("duration_seconds", segment.durationSeconds)
         put("peak_rain_rate", segment.peakRainRate)
         put("indoor_shortcut", segment.indoorShortcut)
         put("opening_hours", segment.openingHours?.let {
@@ -98,6 +133,8 @@ internal object RainRouteJson {
         covered = json.getBoolean("covered"),
         peakRainRate = json.doubleOrNull("peak_rain_rate"),
         indoorShortcut = json.optBoolean("indoor_shortcut"),
+        exposed = if (json.isNull("exposed")) null else json.getBoolean("exposed"),
+        durationSeconds = json.doubleOrNull("duration_seconds"),
         openingHours = json.optJSONObject("opening_hours")?.let {
             OpeningHours(LocalTime.parse(it.getString("opens")), LocalTime.parse(it.getString("closes")))
         }

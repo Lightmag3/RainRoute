@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import java.time.format.DateTimeParseException
+import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -44,10 +45,31 @@ internal class BackendRainRouteRepository(
         }
     }
 
-    suspend fun radarPreview(replay: Boolean): RadarPreview = withContext(Dispatchers.IO) {
+    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("search", RainRouteJson.request(search)).put("arrive_by", arriveBy?.toString())
+        readForecast { RainRouteJson.timing(call("/api/mad/timing", body, timeoutMillis = 180000)) }
+    }
+
+    override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double) =
+        withContext(Dispatchers.IO) {
+            val body = RainRouteJson.exposureRequest(segments, departure, elapsedMinutes)
+            readForecast { RainRouteJson.exposure(call("/api/mad/exposure", body, timeoutMillis = 75000)) }
+        }
+
+    private inline fun <T> readForecast(parse: () -> T): T = try {
+        parse()
+    } catch (_: JSONException) {
+        throw RainRouteException("Invalid forecast response from the route server.")
+    } catch (_: DateTimeParseException) {
+        throw RainRouteException("Invalid forecast time from the route server.")
+    } catch (_: IllegalArgumentException) {
+        throw RainRouteException("Invalid route data from the route server.")
+    }
+
+    suspend fun radarPreview(replay: Boolean, leadMinutes: Int): RadarPreview = withContext(Dispatchers.IO) {
         try {
-            val preview = RadarPreview.parse(call("/api/mad/radar?replay=$replay", timeoutMillis = 75000))
-            if (preview.replay != replay) throw JSONException("Unexpected radar mode")
+            val preview = RadarPreview.parse(call("/api/mad/radar?lead_minutes=$leadMinutes&replay=$replay", timeoutMillis = 75000))
+            if (preview.replay != replay || preview.leadMinutes != leadMinutes) throw JSONException("Unexpected radar frame")
             preview
         } catch (_: JSONException) {
             throw RainRouteException("Could not read the radar response.")

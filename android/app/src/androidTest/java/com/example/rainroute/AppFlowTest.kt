@@ -35,6 +35,12 @@ import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.SearchRequest
+import com.example.rainroute.data.TimingOption
+import com.example.rainroute.data.TimingResult
+import com.example.rainroute.data.Exposure
+import com.example.rainroute.data.RainMoment
+import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SegmentType
 import com.example.rainroute.ui.theme.RainRouteTheme
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -63,14 +69,53 @@ class AppFlowTest {
         private val inner: RainRouteRepository = FakeRainRouteRepository(now = { LocalDateTime.of(2026, 11, 17, 12, 0) })
     ) : RainRouteRepository by inner {
         var lastSearch: SearchRequest? = null
+        var routeSearches = 0
+        var recommendations: List<TimingOption> = emptyList()
+        val rechecks = mutableListOf<Pair<List<RouteSegment>, Double>>()
+
+        override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?) =
+            TimingResult(emptyList(), recommendations, null)
+
+        override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure {
+            rechecks.add(segments to elapsedMinutes)
+            return Exposure(null, null, null, null, null, emptyList())
+        }
 
         override suspend fun findRoutes(request: SearchRequest): List<Route> {
             lastSearch = request
+            routeSearches++
             return inner.findRoutes(request)
         }
     }
 
     private val repository = RecordingRepository()
+
+    @Test
+    fun pickingRecommendedDepartureOpensTheReturnedRouteWithoutFetchingAgain() {
+        val departure = LocalDateTime.of(2026, 11, 27, 13, 15)
+        val steps = listOf(RouteSegment(SegmentType.WALK, "Station exit", 15, 1, exposed = true, durationSeconds = 899.5))
+        repository.recommendations = listOf(TimingOption(departure, departure.plusMinutes(15),
+            Route("recommended", "Indoor detour", 15, 1, 1500, 0, steps,
+                rainTimeline = listOf(RainMoment(0.5, 4.2, null, null), RainMoment(1.5, 0.0, null, null))), emptyList()))
+        search()
+        button("Compare departure times").performClick()
+        compose.onNodeWithText("Leave 1:15 PM → 1:30 PM").performClick()
+        compose.onNodeWithText("Indoor detour").assertIsDisplayed()
+        compose.onNodeWithText("1:15 PM → 1:30 PM", substring = true).assertIsDisplayed()
+        scrollTo("Rain along the route")
+        compose.onNodeWithContentDescription("Rainfall over 15 min, peak 4.2 mm/h").assertExists()
+        scrollTo("Start trip")
+        button("Start trip").performClick()
+        scrollTo("Recheck rain")
+        button("Recheck rain").performClick()
+        compose.onNodeWithText("강수 정보 없음").assertExists()
+        compose.runOnIdle {
+            assertEquals(2, repository.rechecks.size)
+            assertEquals(steps, repository.rechecks.last().first)
+            assertTrue(repository.rechecks.last().second > 0.0)
+        }
+        assertEquals(1, repository.routeSearches)
+    }
 
     @Before
     fun openApp() {

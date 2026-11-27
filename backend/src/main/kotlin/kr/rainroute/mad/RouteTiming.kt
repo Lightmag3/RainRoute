@@ -81,7 +81,7 @@ internal object RouteTiming {
                     val legs = journey.legs.flatMapIndexed { index, leg ->
                         val delay = state.waits[index]
                         if (delay == null) listOf(leg) else listOf(leg, RouteLeg(
-                            "${leg.label} · 비를 피해 대기", LegMode.STATION_WAIT,
+                            "${leg.label} · Wait under cover", LegMode.STATION_WAIT,
                             delay * 60.0, listOf(leg.geometry.last()), covered = true,
                         ))
                     }

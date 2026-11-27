@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.rainroute.R
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.distance
@@ -45,7 +46,11 @@ internal fun RouteDetailScreen(
     departure: LocalDateTime?,
     canSave: Boolean,
     onSave: (String) -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    repository: RainRouteRepository,
+    travelStarted: Long?,
+    onTravelStart: (Long?) -> Unit,
+    arrival: LocalDateTime?,
 ) {
     var naming by rememberSaveable(route.id) { mutableStateOf(false) }
     var saveName by rememberSaveable(route.id) { mutableStateOf(tripName(route)) }
@@ -59,7 +64,7 @@ internal fun RouteDetailScreen(
                     Column(Modifier.weight(1f)) {
                         Text(tripName(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         val times = departure?.let {
-                            "${it.format(tripClock)} → ${it.plusMinutes(route.totalMinutes.toLong()).format(tripClock)} · "
+                            "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)} · "
                         }.orEmpty()
                         Text(times + tripFacts(route), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
@@ -85,6 +90,8 @@ internal fun RouteDetailScreen(
                 }
             }
             route.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+            if (route.rainMinutes != null && route.rainTimeline.isNotEmpty()) item { RouteRainGraph(route) }
+            item { TravelRain(route, travelStarted, onTravelStart, repository) }
             forecastFacts(route).takeIf { it.isNotEmpty() }?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
             if (covered > 0) item {
                 Text("$covered min under cover · Covered paths: Kakao, © OpenStreetMap contributors",
@@ -133,8 +140,8 @@ private fun TimelineStep(step: RouteSegment, request: SearchRequest, first: Bool
         Text(remember(step.description, request) { PlaceLabels.guidance(step.description, request) },
             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         val exposure = when {
+            step.rainMinutes == null -> NO_RAIN_INFO
             step.covered -> "Covered · " + (step.openingHours?.tripLabel() ?: "${step.minutes} min out of the rain")
-            step.rainMinutes == null -> "Rain estimate unavailable"
             step.rainMinutes > 0 -> "In the rain: ${step.rainMinutes} min · ${rainKind(step.peakRainRate)}" +
                 (step.peakRainRate?.let { " (max ${rainRateLabel(it)})" } ?: "")
             step.type in listOf(SegmentType.BUS, SegmentType.SUBWAY, SegmentType.INDOOR_WALK) -> "Indoors, you stay dry"

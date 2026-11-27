@@ -17,6 +17,7 @@ import java.util.Locale
 
 @Composable
 internal fun SavedRoutesScreen(
+    owner: String,
     savedRoutes: List<SavedRoute>,
     onOpen: (SavedRoute) -> Unit,
     onRename: (SavedRoute, String) -> Unit,
@@ -25,6 +26,7 @@ internal fun SavedRoutesScreen(
     onFindRoute: () -> Unit
 ) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var configure by rememberSaveable { mutableStateOf<Int?>(null) }
     var draft by rememberSaveable { mutableStateOf("") }
     val actionShape = RoundedCornerShape(12.dp)
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -57,6 +59,9 @@ internal fun SavedRoutesScreen(
                     Text("${saved.route.totalMinutes} min  ·  ${tripName(saved.route)}  ·  ${rainAdvice(saved.route)}",
                         style = MaterialTheme.typography.bodyMedium)
                     forecastFacts(saved.route).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (!edit) TextButton(onClick = { configure = saved.id }, enabled = saved.route.segments.isNotEmpty()) {
+                        Text("Commute alerts & widget")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(modifier = Modifier.weight(1f), shape = actionShape, enabled = !edit || draft.isNotBlank(),
                             contentPadding = PaddingValues(4.dp), onClick = {
@@ -80,6 +85,7 @@ internal fun SavedRoutesScreen(
         savedRoutes.mapNotNull { it.route.rainSource }.distinct().forEach { item { TripCredit(it) } }
         item { Text("An experimental radar-based estimate, not an official KMA forecast.", style = MaterialTheme.typography.bodySmall) }
     }
+    savedRoutes.find { it.id == configure }?.let { CommuteDialog(owner, it, onDismiss = { configure = null }) }
 }
 
 private val savedDate = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)

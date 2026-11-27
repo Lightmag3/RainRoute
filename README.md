@@ -29,7 +29,7 @@ The route server does this, and shares one radar download among all searches for
 3. Only time outdoors counts: walking and waiting at bus stops. Rides, stations, underground walks and covered walkways are dry.
 4. Each outdoor minute adds the rain rate there, and heavy rain counts more than its share, so five minutes in a downpour weigh more than ten minutes of drizzle.
 
-Missing radar data is never treated as dry. Such a route shows “Rain estimate unavailable” and is listed after the others. The rain is an experimental estimate, not an official forecast.
+Missing radar data is never treated as dry. A route with `rain_minutes: null` shows **강수 정보 없음** (no precipitation information) and is listed after ranked routes. Zero means the estimated time in rain is zero. The estimate is not an official forecast.
 
 ## Getting started
 
@@ -77,11 +77,17 @@ The Android tests use `FakeRainRouteRepository` for mock routes without a runnin
 
 ## Radar and replay
 
-Tap the **radar status** below the map search bar to inspect the Seoul-area KMA observation, observation time, intensity legend and source credit.
+Tap the **radar status** below the map search bar. The slider requests `GET /api/mad/radar?lead_minutes=N` in five-minute steps from 0 to 120. The frame displays the server’s `valid_at` in Seoul time, not the timestamp of the original observation.
 
 To enable **Replay observation** in a debug build, run the route server with `RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40` or another supported five-minute Seoul observation time. Selecting replay applies the recorded radar to subsequent route searches and labels the results with the original observation time. Select **Live radar** to return to live weather. The app uses the route server's cache and credentials.
 
 If the server sends a calibrated `rain_probability`, the route card and detail show the **chance of rain exposure (RainRoute estimate)** for time outdoors. See the [backend guide](backend/README.md#경로-강수-추정-모델) for model settings and verification.
+
+## Departure planning and commute rain
+
+- **Compare departure times** on the results sheet calls `POST /api/mad/timing`. Choosing an option opens its returned itinerary at its returned departure time, without another route search. The detail graph plots the route’s `rain_timeline` samples in elapsed minutes and mm/h.
+- **Start trip** in route detail starts an elapsed-time clock (not GPS tracking). **Recheck rain** sends the same segments and elapsed minutes to `POST /api/mad/exposure` for the remaining trip.
+- **Saved routes → Commute alerts & widget** selects one route and a weekday departure time in Seoul. Add **RainRoute · Commute rain** from Android’s widget picker. It refreshes for the next departure and can be tapped to refresh manually. Optional notifications request a fresh `/exposure` estimate about 20 minutes before departure; Android background scheduling and network availability affect delivery. Removing the commute, deleting its saved route, or logging out clears the widget data and reminders.
 
 ## Tests
 
