@@ -19,14 +19,15 @@ internal data class RainExposure(
     val legPeakRates: List<Double> = legWetMinutes.map { 0.0 },
     val rawRainProbability: Double? = null,
     val peakRainRate: Double = legPeakRates.maxOrNull() ?: 0.0,
+    val timeline: List<RainMoment> = emptyList(),
 )
 
-internal fun forecastExposure(journey: Journey, forecast: RadarForecast, departure: Instant): RainExposure? {
+internal fun forecastExposure(journey: Journey, forecast: RadarForecast, departure: Instant, includeTimeline: Boolean = false): RainExposure? {
     val motions = forecast.routeMotions
-    if (motions.isEmpty()) return scoreJourney(journey, forecast, departure)
+    if (motions.isEmpty()) return scoreJourney(journey, forecast, departure, includeTimeline = includeTimeline)
     val members = motions.map { motion ->
-        val exposure = scoreJourney(journey, forecast, departure, motion)
-            ?: return if (forecast.measured) scoreJourney(journey, forecast, departure) else null
+        val exposure = scoreJourney(journey, forecast, departure, motion, includeTimeline)
+            ?: return if (forecast.measured) scoreJourney(journey, forecast, departure, includeTimeline = includeTimeline) else null
         motion.weight to exposure
     }
     if (members.size == 1) return members.single().second
@@ -43,6 +44,9 @@ internal fun forecastExposure(journey: Journey, forecast: RadarForecast, departu
         legPeakRates = legPeak,
         rawRainProbability = rainProbability.takeIf { journey.legs.any { it.exposed && it.seconds > 0 } },
         peakRainRate = members.sumOf { (weight, exposure) -> weight * exposure.peakRainRate },
+        timeline = members.first().second.timeline.mapIndexed { i, sample ->
+            sample.copy(rate = members.sumOf { (weight, exposure) -> weight * exposure.timeline[i].rate })
+        },
     )
 }
 
@@ -54,11 +58,20 @@ internal fun scoreJourney(
     forecast: RadarForecast,
     departure: Instant,
     motion: MotionScenario? = null,
+    includeTimeline: Boolean = false,
 ): RainExposure? {
     var elapsed = 0.0
     var score = 0.0
     val legWet = mutableListOf<Double>()
     val legPeak = mutableListOf<Double>()
+    val timeline = mutableListOf<RainMoment>()
+
+    fun sample(minute: Double, rate: Double, point: Point?) {
+        if (!includeTimeline) return
+        val p = point?.let(forecast.coordinates::locate)
+        timeline += RainMoment(minute, rate, p?.let { it.x - RadarPreviewArea.west },
+            p?.let { RadarPreviewArea.south + RadarPreviewArea.height - 1 - it.y })
+    }
 
     for (leg in journey.legs) {
         var wet = 0.0
@@ -92,14 +105,23 @@ internal fun scoreJourney(
                 if (rates.max() > 0.0) wet += seconds / 60
                 // The same rain that makes this minute count as wet.
                 peak = maxOf(peak, rates.max())
+                sample((elapsed + middle) / 60, rates.max(), center)
                 offset += seconds
+            }
+        } else if (includeTimeline && leg.seconds > 0) {
+            var offset = 0.0
+            while (offset < leg.seconds) {
+                val span = min(60.0, leg.seconds - offset)
+                val middle = offset + span / 2
+                sample((elapsed + middle) / 60, 0.0, pointAlong(leg.geometry, middle / leg.seconds))
+                offset += span
             }
         }
         legWet.add(wet)
         legPeak.add(peak)
         elapsed += leg.seconds
     }
-    return RainExposure(score, legWet.sum(), legWet, legPeak)
+    return RainExposure(score, legWet.sum(), legWet, legPeak, timeline = timeline)
 }
 
 private fun quantile(sorted: List<Double>, q: Double): Double {

@@ -85,7 +85,9 @@ internal fun journeyToRoute(
                 if (points.lastOrNull() != point) points.add(point)
                 points
             },
-            covered = covered
+            covered = covered,
+            exposed = mode.outdoor && !covered,
+            durationSeconds = seconds,
         )
     }
     return Route(
@@ -100,7 +102,8 @@ internal fun journeyToRoute(
         note = note,
         peakRainRate = rain?.peakRainRate,
         rainScore = if (rain == null) null else rainScore,
-        rainSource = rain?.let { "기상청 「레이더 강수량(HSR)」을 RainRoute 팀이 재가공" },
+        rainSource = RAIN_SOURCE.takeIf { rain != null },
+        rainTimeline = rain?.timeline.orEmpty(),
     )
 }
 

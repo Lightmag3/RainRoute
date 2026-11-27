@@ -16,8 +16,10 @@ cd backend
 ## 앱 연동 API
 
 - `GET /api/mad/places?q=검색어`로 장소를 검색합니다.
-- `POST /api/mad/routes`로 경로와 구간별 비 노출 정보를 조회합니다. 강수를 추정한 경로에는 `rain_source`가 포함됩니다.
-- `GET /api/mad/radar`로 서울 주변의 최근 관측을 조회합니다. 응답의 `cells`는 북쪽부터 행 순서로 나열한 500m 격자이며, 숫자 0~4는 각각 무강수·약함·보통·강함·자료 없음을 나타냅니다.
+- `POST /api/mad/routes`는 경로와 구간별 비 노출을 반환합니다. 추정된 경로의 `rain_source`는 출처 문구입니다. `rain_timeline`에는 출발 후 경과 분(`minute`), 강수 강도(`rate`, mm/h), 레이더 격자의 열·행(`radar_x`, `radar_y`)이 들어갑니다. 레이더 창의 시점은 `radar_departure_at`에서 `minute`만큼 더해 맞춥니다.
+- `GET /api/mad/radar?lead_minutes=30`은 서울 주변의 관측 30분 뒤 추정을 반환합니다. `lead_minutes`는 0~120이며 생략하면 원래 관측을 반환합니다. 응답의 `observed_at`은 원래 관측시각, `valid_at`은 화면에 표시할 시각, `rain_source`는 출처입니다. `cells`는 북쪽부터 행 순서로 나열한 500m 격자이며 0~4는 무강수·약함·보통·강함·자료 없음입니다. 이동 시나리오를 쓰는 모델은 대표 시나리오로 레이더 화면을 그립니다.
+- `POST /api/mad/timing`은 `search`에 경로 검색 요청을, `arrive_by`에 선택 도착 마감(한국시간)을 받습니다. 같은 출발지·도착지의 카카오 경로는 10분간 재사용합니다. 서버는 출발 시각과 실내·지붕 구간에서의 대기를 5분 단위로 비교하고 대기 합계를 30분으로 제한합니다. `routes`는 기본 출발 후보, `options`는 적용할 수 있는 계획별 `departure`, `arrival`, `waits`, `route`입니다. 앱이 옵션의 `route`를 그대로 적용하면 추가 길찾기 호출이 필요 없습니다. 소요시간은 실제 대중교통 배차가 반영되지 않은 카카오 경로 추정치입니다.
+- `POST /api/mad/exposure`는 저장한 경로의 `segments`로 강수를 다시 계산합니다. 각 구간에서 `type`, `minutes`, `path`를 보내고, 있으면 `duration_seconds`, `exposed`, `covered`도 전달합니다. 출퇴근 확인은 한국시간 `departure`를, 이동 중 재확인은 `elapsed_minutes`에 경과 분을 보냅니다. 응답에는 `rain_minutes`, `peak_rain_rate`, `observed_at`과 원래 구간 번호·시작까지 남은 시간·비 노출량이 든 `sections`가 포함됩니다. 카카오 길찾기 재호출 없이 레이더로 계산합니다. `rain_minutes: null`은 강수 정보 없음입니다.
 
 ## 레이더 캐시와 시연 재생
 
@@ -29,13 +31,13 @@ cd backend
 RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40 ./gradlew bootRun
 ```
 
-시각은 한국시간 기준 5분 단위입니다. `GET /api/mad/radar?replay=true`는 지정된 관측 한 장을 표시합니다. 경로 요청에 `"radar_replay": true`를 보내면 직전 5분 관측도 사용해 관측 10분 뒤를 기준으로 강수 노출을 계산합니다. 재생 관측은 별도의 캐시에 저장하고 결과에 `radar_replay_at`으로 원래 관측시각을 표시합니다. 일반 경로 요청은 현재 관측을 사용합니다.
+시각은 한국시간 기준 5분 단위입니다. `GET /api/mad/radar?replay=true`는 지정된 관측 한 장을 표시합니다. `lead_minutes`로 관측 이후를 조회하거나 경로 요청에 `"radar_replay": true`를 보내면 직전 5분 관측도 사용합니다. 경로 강수 노출은 관측 10분 뒤를 출발 기준으로 계산합니다. 재생 관측은 별도의 캐시에 저장하고 경로 결과에 `radar_replay_at`으로 원래 관측시각을 표시합니다. 일반 경로 요청은 현재 관측을 사용합니다.
 
-이미 확보한 응답을 사용하려면 `RAINROUTE_RADAR_REPLAY_SOURCE_DIR`에 파일이 있는 디렉터리를 지정합니다. 위 시각의 미리보기에는 `hsr-202611181140.bin`, 경로 계산에는 `hsr-202611181135.bin`도 필요합니다. 파일은 API허브 HSR 수치조회 `qcd=MSK&disp=B` 응답 형식이며, 최초 재생 뒤 압축 캐시에서도 읽을 수 있습니다.
+이미 확보한 응답을 사용하려면 `RAINROUTE_RADAR_REPLAY_SOURCE_DIR`에 파일이 있는 디렉터리를 지정합니다. 위 시각의 관측 미리보기에는 `hsr-202611181140.bin`, 강수 추정과 경로 계산에는 `hsr-202611181135.bin`도 필요합니다. 파일은 API허브 HSR 수치조회 `qcd=MSK&disp=B` 응답 형식이며, 최초 재생 뒤 압축 캐시에서도 읽을 수 있습니다.
 
 ## 경로 강수 추정 모델
 
-`RAINROUTE_RADAR_MODEL`로 `/api/mad/routes`가 사용하는 모델을 선택합니다. 라이브 관측과 시연 재생의 경로 평가에 모두 적용합니다.
+`RAINROUTE_RADAR_MODEL`로 경로 평가, 출발·대기 추천, 저장 경로의 비 노출 재계산과 레이더 예측에 사용할 모델을 선택합니다. 라이브 관측과 시연 재생의 경로 평가에 모두 적용합니다.
 
 | 값 | 이동 추정 |
 | --- | --- |
@@ -71,7 +73,7 @@ RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40 ./gradlew bootRun
 
 ## 테스트와 데이터 출처
 
-`backend/`에서 `./gradlew test`(Windows에서는 `.\gradlew.bat test`)를 실행하면 외부 API 키 없이 레이더 재생과 캐시를 테스트할 수 있습니다.
+`backend/`에서 `./gradlew test`(Windows에서는 `.\gradlew.bat test`)를 실행하면 외부 API 키 없이 레이더 재생·캐시, 출발·대기 계산, 남은 구간의 강수와 예측 모델을 테스트할 수 있습니다.
 
 지붕 보행로 자료는 `backend/`에서 `python3 tools/fetch_covered_paths.py`로 갱신할 수 있습니다.
 

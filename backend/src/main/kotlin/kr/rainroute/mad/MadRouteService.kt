@@ -4,11 +4,14 @@ import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
 import kr.rainroute.common.config.ApiProperties
 import kr.rainroute.common.config.RadarMotionModel
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.kakao.KakaoGateway
 import kr.rainroute.infrastructure.kma.KmaGateway
+import kr.rainroute.radar.domain.RadarForecast
 import kr.rainroute.route.domain.JourneyBundle
 import kr.rainroute.route.domain.JourneyRequest
 import kr.rainroute.route.domain.Place
@@ -16,6 +19,7 @@ import kr.rainroute.route.domain.Point
 import kr.rainroute.route.service.JourneyService
 import org.springframework.core.io.ClassPathResource
 import org.springframework.stereotype.Service
+import kotlin.math.ceil
 
 @Service
 class MadRouteService(
@@ -25,6 +29,10 @@ class MadRouteService(
     private val clock: Clock,
     properties: ApiProperties,
 ) {
+    private val seoul = ZoneId.of("Asia/Seoul")
+    private data class CachedRoutes(val expires: Instant, val routes: List<Journey>)
+    private val candidatesCache = LinkedHashMap<Pair<Place, Place>, CachedRoutes>(16, 0.75f, true)
+
     private val calibration = properties.radarRouteCalibrationFile.trim()
         .takeIf { it.isNotEmpty() && properties.radarModel == RadarMotionModel.ENSEMBLE }
         ?.let { RouteRainCalibration.load(Path.of(it)) }
@@ -43,9 +51,7 @@ class MadRouteService(
     }
 
     fun routes(request: SearchRequest): List<Route> {
-        val origin = place(request.origin.trim(), request.originPoint)
-        val destination = place(request.destination.trim(), request.destinationPoint)
-        val candidates = findJourneys(origin, destination).map { cover.mark(adapt(it)) }
+        val candidates = candidates(request)
         val now = clock.instant()
         val requestedDeparture = departureInstant(request.departure, now)
         if (requestedDeparture.isAfter(now.plusSeconds(6000))) {
@@ -56,6 +62,16 @@ class MadRouteService(
         } catch (error: ApiException) {
             return unranked(candidates, error.message ?: "현재 레이더 자료를 사용할 수 없습니다.")
         }
+        return rank(request, candidates, now, requestedDeparture, forecast)
+    }
+
+    private fun rank(
+        request: SearchRequest,
+        candidates: List<Journey>,
+        now: Instant,
+        requestedDeparture: Instant,
+        forecast: RadarForecast,
+    ): List<Route> {
         val replayAt = forecast.grid.time.takeIf { request.radarReplay }
         if (!forecast.canScoreRoutes) {
             return unranked(candidates, "비구름의 이동을 추정하기 어렵습니다.", replayAt)
@@ -63,15 +79,108 @@ class MadRouteService(
 
         val departure = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)
             ?.plus(Duration.between(now, requestedDeparture)) ?: requestedDeparture
-        val scored = candidates.map { it to forecastExposure(it, forecast, departure) }
+        val scored = candidates.map { it to forecastExposure(it, forecast, departure, includeTimeline = true) }
         val allDry = scored.none { (_, rain) -> rain != null && rain.wetMinutes > 0 }
         return rankRoutes(scored.map { (journey, rain) ->
             val note = if (rain == null) "레이더의 시간 또는 관측 범위를 벗어나 강수를 추정할 수 없습니다." else null
             val score = rain?.let { if (allDry) 0.0 else it.exposureScore }
             val lastLead = Duration.between(forecast.grid.time, departure).toMillis() / 60000.0 + journey.minutes
             val probability = rain?.rawRainProbability?.let { calibration?.calibrate(it, lastLead) }
-            journeyToRoute(journey, rain, note, score).copy(radarReplayAt = replayAt, rainProbability = probability)
+            journeyToRoute(journey, rain, note, score).copy(
+                radarReplayAt = replayAt, rainProbability = probability, radarDepartureAt = departure.takeIf { rain != null },
+            )
         }, request.rainAvoidance)
+    }
+
+    fun timing(request: TimingRequest): TimingResult {
+        val search = request.search
+        val deadline = request.arriveBy?.atZone(seoul)?.toInstant()
+        if (deadline != null && !deadline.isAfter(clock.instant())) {
+            return TimingResult(emptyList(), emptyList(), "도착 마감이 이미 지났습니다.")
+        }
+        val candidates = candidates(search)
+        val now = clock.instant()
+        val start = departureInstant(search.departure, now)
+        val meetingDeadline = candidates.filter { deadline == null || !start.plusMillis((it.minutes * 60000).toLong()).isAfter(deadline) }
+        if (meetingDeadline.isEmpty()) return TimingResult(emptyList(), emptyList(), "도착 마감에 맞는 경로를 찾지 못했습니다.")
+        if (start.isAfter(now.plusSeconds(6000))) {
+            val note = "레이더 강수 추정은 앞으로 약 2시간까지 지원합니다."
+            return TimingResult(unranked(meetingDeadline, note), emptyList(), note)
+        }
+        val forecast = try { kma.load(search.radarReplay) } catch (error: ApiException) {
+            val note = error.message ?: "현재 레이더 자료를 사용할 수 없습니다."
+            return TimingResult(unranked(meetingDeadline, note), emptyList(), note)
+        }
+        val reference = rank(search, meetingDeadline, now, start, forecast)
+        if (!forecast.canScoreRoutes) return TimingResult(reference, emptyList(), "비구름의 이동을 추정하기 어렵습니다.")
+        val replayAt = forecast.grid.time.takeIf { search.radarReplay }
+        val scoreStart = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)?.plus(Duration.between(now, start)) ?: start
+        val options = meetingDeadline.flatMap { RouteTiming.evaluate(it, forecast, scoreStart) }
+            .filter { deadline == null || !start.plusMillis((it.elapsedSeconds * 1000).toLong()).isAfter(deadline) }
+        val baseline = options.filter { it.departureSlot == 0 && it.waits.isEmpty() }.minByOrNull { it.cost(search.rainAvoidance) }
+        val best = options.filter { candidate ->
+            (candidate.departureSlot > 0 || candidate.waits.isNotEmpty()) &&
+                (baseline == null || (candidate.wetMinutes + 0.01 < baseline.wetMinutes && candidate.cost(search.rainAvoidance) < baseline.cost(search.rainAvoidance))) &&
+                options.none { other ->
+                    other.elapsedSeconds <= candidate.elapsedSeconds && other.wetMinutes <= candidate.wetMinutes &&
+                        (other.elapsedSeconds < candidate.elapsedSeconds || other.wetMinutes < candidate.wetMinutes)
+                }
+        }.groupBy { it.departureSlot }.values.map { slot -> slot.minBy { it.cost(search.rainAvoidance) } }
+            .sortedBy { it.departureSlot }.mapNotNull { choice ->
+                val shift = choice.departureSlot * RouteTiming.stepMinutes * 60L
+                val rain = forecastExposure(choice.journey, forecast, scoreStart.plusSeconds(shift), includeTimeline = true)
+                    ?: return@mapNotNull null
+                val lead = Duration.between(forecast.grid.time, scoreStart.plusSeconds(shift)).toMillis() / 60000.0 + choice.journey.minutes
+                val route = journeyToRoute(choice.journey, rain, null).copy(
+                    radarReplayAt = replayAt, rainProbability = rain.rawRainProbability?.let { calibration?.calibrate(it, lead) },
+                    radarDepartureAt = scoreStart.plusSeconds(shift),
+                )
+                TimedRoute(localTime(start.plusSeconds(shift)), localTime(start.plusMillis((choice.elapsedSeconds * 1000).toLong())),
+                    route, choice.waits)
+            }
+        val note = "30분 안에 비 노출을 더 줄일 수 있는 계획이 없습니다.".takeIf { best.isEmpty() }
+        return TimingResult(reference, best, note)
+    }
+
+    fun savedExposure(request: SavedExposureRequest): SavedExposure {
+        val remaining = remainingExposureLegs(request)
+        if (remaining.isEmpty()) return SavedExposure(0, 0.0, null)
+        val forecast = try { kma.load() } catch (error: ApiException) {
+            return SavedExposure(null, null, null, error.message)
+        }
+        val departure = departureInstant(request.departure, clock.instant())
+        val journey = Journey("saved", "", remaining.map { it.leg }, null, 0)
+        val withinHorizon = !departure.plusMillis((journey.minutes * 60000).toLong()).isAfter(forecast.grid.time.plusSeconds(7200))
+        val rain = if (forecast.canScoreRoutes && withinHorizon) forecastExposure(journey, forecast, departure) else null
+        var startsIn = 0.0
+        val sections = remaining.mapIndexed { index, entry ->
+            val duration = entry.leg.seconds / 60.0
+            val section = ExposureSection(entry.index, startsIn, duration,
+                rain?.legWetMinutes?.get(index), rain?.legPeakRates?.get(index))
+            startsIn += duration
+            section
+        }
+        return SavedExposure(
+            rain?.let { ceil(it.wetMinutes).toInt() }, rain?.peakRainRate, RAIN_SOURCE.takeIf { rain != null },
+            "저장 경로의 비 노출을 추정할 수 없습니다.".takeIf { rain == null }, forecast.grid.time, sections,
+        )
+    }
+
+    private fun localTime(instant: Instant): LocalDateTime = LocalDateTime.ofInstant(instant, seoul)
+
+    private fun candidates(request: SearchRequest): List<Journey> {
+        val origin = place(request.origin.trim(), request.originPoint)
+        val destination = place(request.destination.trim(), request.destinationPoint)
+        val key = origin to destination
+        synchronized(candidatesCache) {
+            candidatesCache[key]?.takeIf { it.expires.isAfter(clock.instant()) }?.let { return it.routes }
+        }
+        val found = findJourneys(origin, destination).map { cover.mark(adapt(it)) }
+        synchronized(candidatesCache) {
+            candidatesCache[key] = CachedRoutes(clock.instant().plusSeconds(600), found)
+            if (candidatesCache.size > 64) candidatesCache.remove(candidatesCache.keys.first())
+        }
+        return found
     }
 
     private fun place(query: String, point: Point?): Place {

@@ -20,8 +20,12 @@ data class RadarForecast(
         val lead = Duration.between(grid.time, at).toMillis() / 60000.0
         if (lead !in 0.0..120.0) return Double.NaN
         val p = coordinates.locate(point) ?: return Double.NaN
-        return motion?.sample(grid, p, lead, fillMasked) ?: grid.sample(Pixel(p.x - vx * lead, p.y - vy * lead), fillMasked)
+        return samplePixel(p, lead, fillMasked, motion)
     }
+
+    internal fun samplePixel(point: Pixel, lead: Double, fillMasked: Boolean, motion: MotionScenario? = null): Double =
+        motion?.sample(grid, point, lead, fillMasked)
+            ?: grid.sample(Pixel(point.x - vx * lead, point.y - vy * lead), fillMasked)
 
     fun fresh(now: Instant): Boolean = !grid.time.isAfter(now) && !grid.time.plusSeconds(1800).isBefore(now)
 }
