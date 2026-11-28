@@ -6,8 +6,13 @@ import org.junit.Test
 
 class RainLabelsTest {
     @Test
-    fun unknownExposureIsNotADryUmbrellaMeter() {
-        assertEquals(listOf(null, 0, 1, 2, 3, 4, 5), listOf(null, 0, 1, 3, 6, 11, 21).map(::umbrellaCount))
+    fun umbrellaMeterDistinguishesUnknownDryAndHeavierRain() {
+        val route = Route("r", "Route", 40, null, 0, 0, emptyList())
+        assertEquals(listOf(null, 0, 1, 2, 3, 4, 5), listOf(null, 0, 1, 3, 6, 8, 21).map {
+            umbrellaCount(route.copy(rainMinutes = it))
+        })
+        assertEquals(3, umbrellaCount(route.copy(rainMinutes = 3, peakRainRate = 3.0)))
+        assertEquals(4, umbrellaCount(route.copy(rainMinutes = 3, peakRainRate = 15.0)))
     }
 
     @Test

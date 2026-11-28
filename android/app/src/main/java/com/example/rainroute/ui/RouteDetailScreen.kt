@@ -1,152 +1,286 @@
 package com.example.rainroute.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.example.rainroute.R
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.RouteSegment
-import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.SearchRequest
+import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.distance
+import com.example.rainroute.ui.theme.BigNumber
+import java.time.format.DateTimeFormatter
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
+// One route, step by step. While it is open it is also drawn on the map, each part
+// in the colour of its dot here.
 @Composable
-internal fun RouteLegend() {
-    Surface(shape = RoundedCornerShape(12.dp), shadowElevation = 2.dp) {
-        Column(Modifier.padding(10.dp)) {
-            listOf("In the rain" to RAIN_COLOR, "Subway" to SUBWAY_COLOR, "Bus" to BUS_COLOR,
-                "Walk" to WALK_COLOR, "Covered path" to INDOOR_COLOR).forEach { (label, color) ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("━", color = color, style = MaterialTheme.typography.labelSmall)
-                    Text(label, style = MaterialTheme.typography.labelSmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun RouteDetailScreen(
+fun RouteDetailScreen(
     route: Route,
     request: SearchRequest,
     departure: LocalDateTime?,
+    // False for a guest: saved routes belong to an account.
     canSave: Boolean,
     onSave: (String) -> Unit,
     onLogin: () -> Unit,
+    onBack: () -> Unit,
     repository: RainRouteRepository,
     travelStarted: Long?,
     onTravelStart: (Long?) -> Unit,
     arrival: LocalDateTime?,
+    modifier: Modifier = Modifier
 ) {
-    var naming by rememberSaveable(route.id) { mutableStateOf(false) }
     var saveName by rememberSaveable(route.id) { mutableStateOf(tripName(route)) }
-    val colors = MaterialTheme.colorScheme
-    val covered = route.segments.filter { it.covered }.sumOf { it.minutes }
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 12.dp)) {
+    // The time spent under a roof, which the rain count leaves out.
+    val coveredMinutes = route.segments.filter { it.covered }.sumOf { it.minutes }
+
+    Column(modifier = modifier) {
+        // The back button stays at the top; the rest scrolls, because the panel leaves room for the map.
+        // No title: a name such as "버스 → 버스" says less than the steps below it.
+        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+            ScreenHeader(null, onBack)
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tripName(route), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        val times = departure?.let {
-                            "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)} · "
-                        }.orEmpty()
-                        Text(times + tripFacts(route), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                    }
-                    Text("${route.totalMinutes} min", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(durationLabel(route.totalMinutes), style = BigNumber)
+                    Text(
+                        listOfNotNull(departure?.let {
+                            "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)}"
+                        }, routeSummary(route)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+            item { JourneyBar(route) }
+            item { TipCard(rainTip(route)) }
+            if (coveredMinutes > 0) {
+                item {
+                    Text(
+                        "Covered for ${durationLabel(coveredMinutes)} (no rain during this time)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (route.note != null) {
+                item {
+                    Text(
+                        route.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (route.segments.any { it.path.isNotEmpty() }) {
+                item { MapLegend() }
+            }
+
             item {
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.primaryContainer) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Umbrella(true)
-                        Text(rainAdvice(route, detail = true), style = MaterialTheme.typography.bodyMedium)
+                RouteCard {
+                    route.segments.forEachIndexed { index, segment ->
+                        StepRow(segment, request, last = index == route.segments.lastIndex)
                     }
                 }
             }
-            if (route.segments.isNotEmpty()) item {
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
-                    Column(Modifier.padding(16.dp)) {
-                        route.segments.forEachIndexed { index, step ->
-                            TimelineStep(step, request, index == 0, index == route.segments.lastIndex)
-                        }
-                    }
-                }
-            }
-            route.note?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+
             if (route.rainMinutes != null && route.rainTimeline.isNotEmpty()) item { RouteRainGraph(route) }
             item { TravelRain(route, travelStarted, onTravelStart, repository) }
-            forecastFacts(route).takeIf { it.isNotEmpty() }?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
-            if (covered > 0) item {
-                Text("$covered min under cover · Covered paths: Kakao, © OpenStreetMap contributors",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            val rainSource = route.rainSource
+            if (rainSource != null) {
+                item { RainCredit(rainSource) }
             }
-            route.rainSource?.let { item { TripCredit(it) } }
-        }
-        Button(
-            onClick = { if (canSave) naming = true else onLogin() },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).heightIn(min = 50.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Icon(painterResource(R.drawable.ic_star), null, Modifier.size(17.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Save this route")
+            if (coveredMinutes > 0) {
+                item {
+                    // The covered walkways come partly from OpenStreetMap, which asks to be named.
+                    Text(
+                        "Covered paths: Kakao, © OpenStreetMap contributors",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                if (canSave) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = saveName,
+                            onValueChange = { saveName = it },
+                            label = { Text("Name for this route") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        PrimaryButton(
+                            text = "Save route",
+                            onClick = { onSave(saveName.trim()) },
+                            enabled = saveName.isNotBlank()
+                        )
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onLogin,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                    ) {
+                        Text("Log in to save this route", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
     }
-    if (naming) AlertDialog(
-        onDismissRequest = { naming = false },
-        title = { Text("Save this route") },
-        text = { OutlinedTextField(value = saveName, onValueChange = { saveName = it },
-            label = { Text("Route name") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onSave(saveName.trim()); naming = false },
-            enabled = saveName.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } }
-    )
 }
 
+// One step: a dot in the step's colour and a line down to the next step, then what to do.
 @Composable
-private fun TimelineStep(step: RouteSegment, request: SearchRequest, first: Boolean, last: Boolean) {
-    val color = segmentColor(step)
-    val colors = MaterialTheme.colorScheme
-    val meters = remember(step.path) { step.path.zipWithNext(::distance).sum().roundToInt() }
-    Column(Modifier.fillMaxWidth().drawBehind {
-        val dot = Offset(10.dp.toPx(), 10.dp.toPx())
-        if (!first) drawLine(colors.outlineVariant, dot.copy(y = 0f), dot, 2.dp.toPx())
-        if (!last) drawLine(color, dot, dot.copy(y = size.height), 2.dp.toPx(),
-            pathEffect = if ((step.rainMinutes ?: 0) > 0)
-                PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())) else null)
-        drawCircle(color, 6.dp.toPx(), dot)
-        if (step.covered || step.type == SegmentType.INDOOR_WALK) drawCircle(colors.surface, 3.5.dp.toPx(), dot)
-    }.padding(start = 32.dp, bottom = if (last) 0.dp else 16.dp)) {
-        val length = if (meters > 0 && step.type in listOf(SegmentType.WALK, SegmentType.INDOOR_WALK))
-            " / $meters m" else ""
-        Text("${stepName(step)} · ${step.minutes} min$length", style = MaterialTheme.typography.titleSmall)
-        Text(remember(step.description, request) { PlaceLabels.guidance(step.description, request) },
-            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        val exposure = when {
-            step.rainMinutes == null -> NO_RAIN_INFO
-            step.covered -> "Covered · " + (step.openingHours?.tripLabel() ?: "${step.minutes} min out of the rain")
-            step.rainMinutes > 0 -> "In the rain: ${step.rainMinutes} min · ${rainKind(step.peakRainRate)}" +
-                (step.peakRainRate?.let { " (max ${rainRateLabel(it)})" } ?: "")
-            step.type in listOf(SegmentType.BUS, SegmentType.SUBWAY, SegmentType.INDOOR_WALK) -> "Indoors, you stay dry"
-            else -> null
+private fun StepRow(segment: RouteSegment, request: SearchRequest, last: Boolean) {
+    val color = segmentColor(segment)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .width(16.dp)
+                .fillMaxHeight()
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(color)
+            )
+            if (!last) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .weight(1f)
+                        .background(if (isInRain(segment)) RAIN_COLOR else color.copy(alpha = 0.6f))
+                )
+            }
         }
-        exposure?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer) }
+        Column(
+            modifier = Modifier.padding(bottom = if (last) 0.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            val meters = remember(segment.path) { segment.path.zipWithNext(::distance).sum().roundToInt() }
+            val length = if (meters > 0 && segment.type in listOf(SegmentType.WALK, SegmentType.INDOOR_WALK)) " / $meters m" else ""
+            Text(
+                "${stepName(segment)} · ${durationLabel(segment.minutes)}$length",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                remember(segment.description, request) { PlaceLabels.guidance(segment.description, request) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (segment.rainMinutes == null) {
+                Text(NO_RAIN_INFO, style = MaterialTheme.typography.bodySmall)
+            } else if (segment.covered) {
+                Text(
+                    coveredLabel(segment),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (segment.rainMinutes != null && segment.rainMinutes > 0) {
+                // How long, and how heavy at worst.
+                val peak = segment.peakRainRate
+                val heavy = if (peak == null) "" else " · ${rainKind(peak)} (max ${rainRateLabel(peak)})"
+                Text(
+                    "In the rain: ${durationLabel(segment.rainMinutes)}$heavy",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
     }
+}
+
+// The note in the tinted card: what the rain on this route means for the traveller.
+private fun rainTip(route: Route): String {
+    val minutes = route.rainMinutes ?: return NO_RAIN_INFO
+    if (minutes == 0) return "No rain on this route. Keep your umbrella closed."
+    val heavy = rainKind(route.peakRainRate)
+    return "You'll be out in the rain for ${durationLabel(minutes)} ($heavy). " +
+        "Keep your umbrella open on the steps marked in navy."
+}
+
+// "Covered" with what matters about it: until when a building on the way is open (it is
+// only offered when that is known), otherwise how long the step stays dry.
+private fun coveredLabel(segment: RouteSegment): String {
+    val hours = segment.openingHours
+    return when {
+        segment.indoorShortcut && hours != null && hours.allDay -> "Covered · open 24 hours"
+        segment.indoorShortcut && hours != null ->
+            "Covered · open until ${hours.closes.format(DateTimeFormatter.ofPattern("HH:mm"))}"
+        else -> "Covered · ${durationLabel(segment.minutes)} out of the rain"
+    }
+}
+
+// What the colours of the route on the map mean.
+@Composable
+private fun MapLegend() {
+    val entries = listOf(
+        "Subway" to SUBWAY_COLOR,
+        "Bus" to BUS_COLOR,
+        "Walk" to WALK_COLOR,
+        "Covered" to INDOOR_COLOR,
+        "In the rain" to RAIN_COLOR
+    )
+    Text(
+        buildAnnotatedString {
+            entries.forEachIndexed { index, (label, color) ->
+                if (index > 0) append("   ")
+                withStyle(SpanStyle(color = color)) { append("●") }
+                append(" $label")
+            }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }

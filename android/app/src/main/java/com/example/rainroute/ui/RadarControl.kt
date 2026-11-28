@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +42,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
+import com.example.rainroute.R
 import androidx.compose.ui.window.Dialog
 import com.example.rainroute.BuildConfig
 import com.example.rainroute.data.RadarPreview
@@ -110,11 +114,13 @@ internal fun RadarControl(
 
     val current = observation
     Surface(onClick = { open = true }, modifier = modifier,
-        shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
-        Text(when {
-            current == null -> if (error == null) "Loading radar…" else "Radar unavailable"
-            else -> current.weatherLabel()
-        }, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(R.drawable.ic_drop), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(current?.weatherLabel() ?: if (error == null) "Loading radar…" else "Radar unavailable",
+                style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
     }
     if (!open) return
     fun close() { open = false; sliderMinutes = 0; leadMinutes = 0 }

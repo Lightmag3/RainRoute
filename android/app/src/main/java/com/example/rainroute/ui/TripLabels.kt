@@ -23,7 +23,7 @@ internal fun tripDeparture(departure: LocalDateTime?): String {
         today.plusDays(1) -> "tomorrow"
         else -> departure.format(tripDay)
     }
-    return "Leaving $day ${departure.format(tripClock)}"
+    return "Leaving $day at ${departure.format(tripClock)}"
 }
 
 internal fun tripName(route: Route) = route.name.split(" → ").joinToString(" → ") {
@@ -81,26 +81,29 @@ internal fun rainKind(peak: Double?) = when {
     else -> "very heavy rain"
 }
 
-// Absolute exposure bands keep the same journey comparable across different searches.
-internal fun umbrellaCount(minutes: Int?): Int? = when {
-    minutes == null -> null
-    minutes == 0 -> 0
-    minutes <= 2 -> 1
-    minutes <= 5 -> 2
-    minutes <= 10 -> 3
-    minutes <= 20 -> 4
-    else -> 5
+internal fun durationLabel(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
 }
 
-internal fun rainAdvice(route: Route, detail: Boolean = false): String {
+internal fun routeSummary(route: Route) =
+    listOf(rainAdvice(route), tripFacts(route), forecastFacts(route)).filter(String::isNotBlank).joinToString(" · ")
+
+internal fun umbrellaCount(route: Route): Int? {
+    val minutes = route.rainMinutes ?: return null
+    if (minutes <= 0) return 0
+    val intensity = when {
+        (route.peakRainRate ?: 0.0) >= 15 -> 2
+        (route.peakRainRate ?: 0.0) >= 3 -> 1
+        else -> 0
+    }
+    return ((minutes.coerceAtMost(10) + 1) / 2 + intensity).coerceAtMost(5)
+}
+
+internal fun rainAdvice(route: Route): String {
     val minutes = route.rainMinutes ?: return NO_RAIN_INFO
     if (minutes == 0) return "Keep your umbrella closed"
     val rain = rainKind(route.peakRainRate)
-    val first = route.segments.firstOrNull()
-    if (detail && route.segments.size > 1 && first?.minutes == minutes && first.rainMinutes == minutes &&
-        route.segments.drop(1).all { it.rainMinutes == 0 }) {
-        return "Only the first $minutes ${if (minutes == 1) "minute is" else "minutes are"} in $rain. " +
-            "You can close your umbrella after the first step."
-    }
     return "${if (minutes <= 3) "Just " else ""}$minutes min of $rain"
 }

@@ -7,34 +7,66 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFFB1C8EB),
-    onPrimary = Color(0xFF203751),
-    primaryContainer = Color(0xFF2E4770),
-    onPrimaryContainer = Color(0xFFE9EFF7),
-    background = Color(0xFF161D28),
-    surface = Color(0xFF212B39),
-    surfaceContainerLow = Color(0xFF263246),
-    onBackground = Color(0xFFE9EFF7),
-    onSurface = Color(0xFFE9EFF7),
-    onSurfaceVariant = Color(0xFFC2CCDC),
-    outlineVariant = Color(0xFF516173)
-)
-
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF44628F),
+    primary = Navy,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE9EFF7),
-    onPrimaryContainer = Color(0xFF2E4770),
-    background = Color(0xFFF6F8FB),
-    surface = Color.White,
-    surfaceContainerLow = Color(0xFFF1F4FA),
-    onBackground = Color(0xFF1E2838),
-    onSurface = Color(0xFF1E2838),
-    onSurfaceVariant = Color(0xFF526174),
-    outlineVariant = Color(0xFFDAE2EC)
+    primaryContainer = NavyTint,
+    onPrimaryContainer = NavyDeep,
+    secondary = NavyDeep,
+    onSecondary = Color.White,
+    secondaryContainer = NavyTint,
+    onSecondaryContainer = NavyDeep,
+    tertiary = NavyDeep,
+    onTertiary = Color.White,
+    background = Background,
+    onBackground = Ink,
+    // The panel and the account pages.
+    surface = Background,
+    onSurface = Ink,
+    surfaceVariant = NavyMist,
+    onSurfaceVariant = Muted,
+    // Cards sit on the panel in white.
+    surfaceContainerLowest = CardWhite,
+    surfaceContainerLow = CardWhite,
+    surfaceContainer = CardWhite,
+    surfaceContainerHigh = NavyMist,
+    surfaceContainerHighest = NavyTint,
+    outline = Line,
+    outlineVariant = LineSoft,
+    error = ErrorRed,
+    onError = Color.White
 )
 
+private val DarkColorScheme = darkColorScheme(
+    primary = NavyLight,
+    onPrimary = NavyNight,
+    primaryContainer = NavyDeep,
+    onPrimaryContainer = NavyTint,
+    secondary = NavyLight,
+    onSecondary = NavyNight,
+    secondaryContainer = NavyDeep,
+    onSecondaryContainer = NavyTint,
+    tertiary = NavyLight,
+    onTertiary = NavyNight,
+    background = NightBackground,
+    onBackground = NightInk,
+    surface = NightSurface,
+    onSurface = NightInk,
+    surfaceVariant = NightCard,
+    onSurfaceVariant = NightMuted,
+    surfaceContainerLowest = NightCard,
+    surfaceContainerLow = NightCard,
+    surfaceContainer = NightCard,
+    surfaceContainerHigh = NightCard,
+    surfaceContainerHighest = NavyDeep,
+    outline = NightLine,
+    outlineVariant = NightLineSoft,
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410)
+)
+
+// The app's own navy colours always, also on Android 12+ where Material would otherwise
+// take its colours from the wallpaper.
 @Composable
 fun RainRouteTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

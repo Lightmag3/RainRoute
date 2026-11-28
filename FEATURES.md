@@ -11,8 +11,8 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 | Part | What it does |
 |---|---|
 | Map | The Kakao map fills the screen and is always there. Drag, pinch and double-tap to move and zoom; "+"/"−" buttons in the bottom right. The map stays flat and north-up (tilt and rotation are off). |
-| Top buttons | “Where are you going?”, ★ (Saved routes) and Profile. After login, the profile button shows the first letter of the account name. The radar pill opens the latest observation or explains why it is unavailable. |
-| Panel | Search opens over the top of the map. Results and detail use bottom sheets. Fold a detail sheet for the map legend and compact trip summary; tap “Show details” to reopen it. |
+| Top buttons | “Find a route”, ★ (Saved routes) and Profile. The signed-in avatar shows the account initial on navy. The radar pill at the bottom opens the latest observation or explains why it is unavailable. |
+| Panel | Search, results, route detail and saved routes open in the rounded panel below the buttons. The handle at the bottom folds it away without clearing the route. |
 | Back button | Goes back one step inside the panel. With the panel folded on a route, Back first brings the route details back. With nothing open, Back leaves the app. |
 | Rotation and settings | Turning the phone, switching dark mode, or changing the font size, bold text, display size or language keeps everything as it was (search, results, login, saved routes). |
 
@@ -27,7 +27,7 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 - Up to three public-transit routes and the walking route from Kakao, through the route server.
 - **Ranked by rain**: five choices from Lowest to Highest use the same setting as Profile. Changing it reorders the current results immediately. The first route is marked “Recommended” when rain could be estimated.
 - **Source credit** appears below the results, itinerary and saved routes.
-- Cards show duration, exposure, fare when known, transfers, shortcut hours and a color strip proportional to step durations. The five umbrellas summarize estimated wet minutes: none for zero, then one through five for 1–2, 3–5, 6–10, 11–20 and over 20 minutes. Unknown is explicitly labelled and has no meter.
+- Cards show duration, exposure, fare when known, transfers, shortcut hours and a journey bar proportional to step durations. Rainy steps are striped. The meter fills one umbrella per two wet minutes (rounded up), plus one for moderate rain or two for heavy rain, capped at five. Dry trips show five outlines; unknown rain is explicitly labelled and has no meter.
 - When no route could be ranked by rain, the reason is shown above the list (for example the radar is unavailable, or the departure is more than about two hours ahead).
 - Routes through a building that is closed or has unknown opening hours are left out (see Indoor shortcuts).
 - Tapping a route opens it and draws it on the map.
@@ -35,15 +35,15 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 
 ## Route detail
 
-- The sheet shows the route name, duration, departure/arrival when known, fare, transfers and rain advice. The step timeline lists walking distances from available geometry, rain duration and peak intensity, covered stretches and building closing times.
+- A pinned Back button sits above the duration, departure/arrival when known, fare, transfers, journey bar and rain advice. The itinerary omits the generic route name in favor of the actual steps, walking distances, rain duration and intensity, covered stretches and building closing times.
 - **On the map**, the selected route is fitted to the visible area. Subway is sand, bus green, walking grey, indoor paths pale blue and rainy stretches navy. A green dot marks the start and a red dot the destination. Decorative rain follows the system animation setting. If live tiles are unavailable, a labelled illustration shows the route geometry when available; tap its label for diagnostics.
-- **Save this route** lets a signed-in user name and save the trip. Guests return to the same route after login.
+- **Save route** lets a signed-in user name and save the trip. Guests return to the same route after login.
 - The rainfall graph shows the server’s timeline when available. Start trip and Recheck rain use elapsed minutes to reassess the remaining steps against live radar, including for a saved route.
 
 ## Saved routes (★)
 
 - Needs an account. A guest who taps ★ is taken to the login page and then to the saved routes.
-- A full page with Open, inline Rename/Save name/Cancel, Delete and Find a new route. New saves show their date; older saves without a recorded date leave it blank.
+- Each saved card shows its journey bar, Open, Rename and Delete. Renaming opens a dialog with Save and Cancel. New saves show their date; older saves without a recorded date leave it blank.
 - Set a saved route as the weekday commute for the home-screen widget and optional pre-departure notifications. Both request exposure for the selected departure in Seoul time.
 
 ## Profile page

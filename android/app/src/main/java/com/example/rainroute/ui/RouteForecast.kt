@@ -53,7 +53,7 @@ internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepositor
 
 @Composable
 internal fun RouteRainGraph(route: Route) {
-    PaperCard {
+    RouteCard {
         Text("Rain along the route", style = MaterialTheme.typography.titleSmall)
         val samples = route.rainTimeline
         val peak = samples.maxOf { it.rate }
@@ -88,7 +88,7 @@ internal fun TravelRain(route: Route, started: Long?, onStart: (Long?) -> Unit, 
             catch (failure: RainRouteException) { error = failure.message }
         }
     }
-    PaperCard {
+    RouteCard {
         Text("Rain during travel", style = MaterialTheme.typography.titleSmall)
         if (started == null) {
             Text("Start when you leave to check rain on the remaining steps.")
@@ -105,7 +105,7 @@ internal fun TravelRain(route: Route, started: Long?, onStart: (Long?) -> Unit, 
                     estimate.sections.firstOrNull { (it.rainMinutes ?: 0.0) > 0 }?.let {
                         Text("Next wet step: ${it.segmentIndex + 1}, in ${kotlin.math.ceil(it.startsInMinutes).toInt()} min")
                     }
-                    estimate.rainSource?.let { TripCredit(it) }
+                    estimate.rainSource?.let { RainCredit(it) }
                 }
                 error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
                 else -> Text("Checking remaining steps…")

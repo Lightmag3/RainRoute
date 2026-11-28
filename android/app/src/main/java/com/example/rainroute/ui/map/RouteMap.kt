@@ -74,8 +74,7 @@ fun RouteMap(
     coveredTop: Dp,
     // The Kakao native app key. Without it there is no map, only a note.
     nativeAppKey: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -94,7 +93,7 @@ fun RouteMap(
     }
     // Tell the map which part is hidden, and move the route into the part that can
     // be seen. This is done again when the panel opens, folds or changes size.
-    val bottomPixels = with(density) { (if (compact) 20.dp else 100.dp).roundToPx() }
+    val bottomPixels = with(density) { 64.dp.roundToPx() }
     LaunchedEffect(map, route, coveredPixels, bottomPixels) {
         if (map == null) return@LaunchedEffect
         map.setPadding(0, coveredPixels, 0, bottomPixels)
@@ -108,7 +107,7 @@ fun RouteMap(
     ) {
         val problem = setupProblem ?: mapError
         if (problem != null) {
-            MapSketch(route, problem, compact, if (setupProblem == null) ({ mapError = null }) else null)
+            MapSketch(route, problem, coveredTop, if (setupProblem == null) ({ mapError = null }) else null)
         } else {
             KakaoMapView(
                 onReady = { kakaoMap = it },
@@ -121,7 +120,7 @@ fun RouteMap(
             if (map == null) {
                 // Covers the empty surface until the first map picture is there.
                 MapNotice("Loading map…")
-            } else if (!compact) {
+            } else {
                 ZoomButtons(map, onRecenter = {
                     if (route != null && drawableParts(route).isNotEmpty()) showWholeRoute(map, route, marginPixels)
                     else map.moveCamera(CameraUpdateFactory.newCenterPosition(SEOUL_CITY_HALL, START_ZOOM_LEVEL))

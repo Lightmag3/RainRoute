@@ -1,33 +1,26 @@
 package com.example.rainroute.ui
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -35,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.RainAvoidance
 import kotlin.math.roundToInt
 
-// "프로필" at the top opens this page: the account, and how the routes should be ranked.
-// The setting also works for a guest; an account only keeps it for next time.
+// The profile button at the top opens this page: the account, and how the routes should be
+// ranked. The setting also works for a guest; an account only keeps it for next time.
 @Composable
 fun ProfileScreen(
     // Empty when nobody is logged in.
@@ -51,59 +44,110 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         ScreenHeader("Profile", onBack)
-        PaperCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(Modifier.size(48.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    Box(contentAlignment = Alignment.Center) { Text(username.take(1).uppercase().ifEmpty { "G" }) }
+
+        RouteCard {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (username.isEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            if (username.isEmpty()) "?" else username.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (username.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(username.ifEmpty { "Guest" }, style = MaterialTheme.typography.titleMedium)
-                    Text(if (username.isEmpty()) "Search without an account" else "Logged in · account saved on this phone only",
-                        style = MaterialTheme.typography.bodySmall)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (username.isEmpty()) {
+                        Text("You're not logged in.", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Log in to save routes and keep the setting below in your account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text("Hi, $username", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Logged in · account saved on this phone",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                OutlinedButton(onClick = if (username.isEmpty()) onLogin else onLogout) {
-                    Text(if (username.isEmpty()) "Log in" else "Log out")
-                }
+            }
+            OutlinedButton(
+                onClick = if (username.isEmpty()) onLogin else onLogout,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (username.isEmpty()) "Log in" else "Log out")
             }
         }
-        PaperCard { RainAvoidanceSlider(rainAvoidance, onRainAvoidanceChange) }
-        PaperCard {
-            Text("How we estimate rain", style = MaterialTheme.typography.titleMedium)
-            listOf("Two KMA radar images, 5 minutes apart, show where the rain clouds are moving.",
-                "We follow your route minute by minute and move the clouds along with you, up to about 2 hours ahead.",
-                "Only time outside counts. Trains, buses, stations and covered paths stay dry.",
-                "Heavier rain counts for more: 5 minutes of downpour weighs more than 10 of drizzle.").forEachIndexed { i, text ->
-                Text("${i + 1}.  $text", style = MaterialTheme.typography.bodyMedium)
+
+        RouteCard {
+            RainAvoidanceSlider(rainAvoidance, onRainAvoidanceChange)
+        }
+
+        RouteCard {
+            Text("How we estimate rain", style = MaterialTheme.typography.titleSmall)
+            HOW_IT_WORKS.forEachIndexed { index, line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${index + 1}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Text("Experimental estimate, not an official KMA forecast.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
+
+// What the route server does, in short (see "How the rain is estimated" in FEATURES.md).
+private val HOW_IT_WORKS = listOf(
+    "Two KMA radar images, 5 minutes apart, show where the rain is and how it is moving.",
+    "Each route is followed minute by minute. Only time outdoors counts: walking and waiting at a bus stop. Buses, subways, stations and covered paths stay dry.",
+    "Heavier rain counts for more: 5 minutes in a downpour weigh more than 10 minutes of drizzle.",
+    "The radar reaches about 2 hours ahead. Later trips are sorted by time only."
+)
 
 private const val QUESTION = "How much do you want to avoid rain?"
 
 // The rain setting as a slider with a stop for each level. On the left the travel time
 // counts most, on the right staying out of the rain.
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) -> Unit) {
     val levels = RainAvoidance.entries
     val captionStyle = MaterialTheme.typography.labelMedium
     val captionColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val colors = MaterialTheme.colorScheme
 
     Column {
-        Text(QUESTION, style = MaterialTheme.typography.titleMedium)
+        Text(QUESTION, style = MaterialTheme.typography.titleSmall)
         Text(
             rainAvoidanceLabel(level),
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.primary
         )
-        Text(rainAvoidanceHint(level), style = MaterialTheme.typography.bodySmall)
+        Text(
+            "Used to rank the routes you get.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Slider(
             value = level.ordinal.toFloat(),
@@ -116,24 +160,13 @@ private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) 
             valueRange = 0f..levels.lastIndex.toFloat(),
             // The stops between the two ends.
             steps = levels.size - 2,
-            thumb = {
-                Box(Modifier.size(24.dp).background(colors.surface, CircleShape)
-                    .border(1.dp, colors.outlineVariant, CircleShape).padding(4.dp)
-                    .background(colors.primary, CircleShape))
-            },
-            track = {
-                Canvas(Modifier.fillMaxWidth().height(16.dp)) {
-                    val end = size.width * level.ordinal / levels.lastIndex
-                    drawLine(colors.outlineVariant, Offset(0f, center.y), Offset(size.width, center.y),
-                        3.dp.toPx(), StrokeCap.Round)
-                    drawLine(colors.primary, Offset(0f, center.y), Offset(end, center.y), 4.dp.toPx(), StrokeCap.Round)
-                    levels.forEach { stop ->
-                        val dot = Offset(size.width * stop.ordinal / levels.lastIndex, center.y)
-                        drawCircle(if (stop <= level) colors.primary else colors.surface, 5.dp.toPx(), dot)
-                        if (stop > level) drawCircle(colors.outlineVariant, 5.dp.toPx(), dot, style = Stroke(1.5.dp.toPx()))
-                    }
-                }
-            },
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveTickColor = MaterialTheme.colorScheme.outline
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)
@@ -153,20 +186,29 @@ private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) 
 
         // Under the slider, so that the slider does not move when this text gets longer
         // or shorter while it is dragged.
-        Surface(modifier = Modifier.padding(top = 12.dp), shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer) {
-            Text("Routes you already found re-sort right away. No need to search again.",
-                Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+        ) {
+            Text(
+                rainAvoidanceHint(level),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            )
         }
     }
 }
 
 private fun rainAvoidanceHint(level: RainAvoidance): String {
     return when (level) {
-        RainAvoidance.VERY_LOW -> "Prioritize speed, even if you spend longer in the rain."
-        RainAvoidance.LOW -> "Prefer a quicker trip if it means a little rain."
-        RainAvoidance.MEDIUM -> "A balance of time and staying dry. This is the default."
-        RainAvoidance.HIGH -> "Take a small detour to stay drier."
-        RainAvoidance.VERY_HIGH -> "Prioritize staying dry, even on a longer trip."
+        RainAvoidance.VERY_LOW -> "Recommends fast routes, even with quite a lot of rain."
+        RainAvoidance.LOW -> "Recommends fast routes, even with a little rain."
+        RainAvoidance.MEDIUM -> "Weighs travel time and rain together."
+        RainAvoidance.HIGH -> "Recommends drier routes, even if they take a little longer."
+        RainAvoidance.VERY_HIGH -> "Recommends drier routes, even if they take much longer."
     }
 }
