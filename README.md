@@ -6,14 +6,14 @@ It is a team project for the mobile app development course (모바일앱개발).
 
 ![RainRoute's map, search, results, route detail, folded map, profile, login and saved routes screens](docs/screenshots/english-walkthrough.png)
 
-The **Navy Umbrella (Style C)** screens above use sample routes and the labelled map illustration. With a configured Kakao key the app uses the interactive map.
+The **Navy Umbrella (Style C)** screens above use sample journeys and the labelled map illustration. Live route and timing estimates come from the backend; a configured Kakao key enables the interactive map.
 
 ## What it does
 
-- **Route search**: tap “Find a route” for place suggestions and departure times up to six days ahead. “Leave now” resets the time.
-- **Results**: compare up to three transit routes and a walking route by travel time, fare, transfers and rain exposure. The umbrella meter and segment strip summarize each alternative.
+- **Route search**: pick or type the stops, or use **Swap stops** for the return trip. Leave now by default, or tap **Change** to set a departure time or arrival deadline in Seoul time, up to six days ahead.
+- **Results**: compare up to three transit routes and a walking route by estimated arrival, duration, fare, transfers and rain exposure. You can retry a failed search or edit a trip that has no matches without retyping the stops.
 - **Ranking by rain**: choose Lowest through Highest in the results panel or on the Profile slider. Both re-sort the same routes without repeating the search.
-- **Route detail**: a floating panel shows the journey bar, rain advice and a step-by-step timeline. Fold the panel to explore the map; Android Back brings the details back.
+- **Route detail**: the pinned header keeps duration and arrival visible while you read the steps. Fold the panel to explore the map; **Show itinerary** or Android Back reopens it.
 - **Covered walkways**: walks underground (from Kakao) and along mapped arcades and building passages (from OpenStreetMap) count as dry.
 - **Indoor shortcuts**: a route through a building is only offered when the building is open at that time (mock data only for now).
 - **Account (optional)**: sign up to save, rename and delete routes, and keep the rain setting. Accounts are stored on the phone (SQLite, salted password hashes). The demo account `demo` / `1234` exists only with the mock data.
@@ -85,7 +85,8 @@ If the server sends a calibrated `rain_probability`, the route card and detail s
 
 ## Departure planning and commute rain
 
-- **Compare departure times** in the results panel calls `POST /api/mad/timing`. Choosing an option opens its returned itinerary at its returned departure time, without another route search. The detail graph plots the route’s `rain_timeline` samples in elapsed minutes and mm/h.
+- **Arrive by** sends `arrive_by` to `POST /api/mad/timing`, with no fixed departure. Results use the server’s deadline-matching routes. **Compare departure times** shows the planned route and the alternatives the server actually offers, with bars for estimated minutes in rain (not probabilities). An arrival search reuses its timing response while the rain preference matches. Selecting an option opens its returned itinerary without another route lookup.
+- The route detail graph plots `rain_timeline` samples in elapsed minutes and mm/h.
 - **Start trip** in route detail starts an elapsed-time clock (not GPS tracking). **Recheck rain** sends the same segments and elapsed minutes to `POST /api/mad/exposure` for the remaining trip.
 - **Saved routes → Commute alerts & widget** selects one route and a weekday departure time in Seoul. Add **RainRoute · Commute rain** from Android’s widget picker. It refreshes for the next departure and can be tapped to refresh manually. Optional notifications request a fresh `/exposure` estimate about 20 minutes before departure; Android background scheduling and network availability affect delivery. Removing the commute, deleting its saved route, or logging out clears the widget data and reminders.
 

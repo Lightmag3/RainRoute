@@ -30,6 +30,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import com.example.rainroute.data.FakeRainRouteRepository
 import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
@@ -41,6 +43,9 @@ import com.example.rainroute.data.Exposure
 import com.example.rainroute.data.RainMoment
 import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SegmentType
+import com.example.rainroute.data.rain.RainRouteException
+import com.example.rainroute.data.rain.Point
+import com.example.rainroute.ui.seoulNow
 import com.example.rainroute.ui.theme.RainRouteTheme
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -71,10 +76,16 @@ class AppFlowTest {
         var lastSearch: SearchRequest? = null
         var routeSearches = 0
         var recommendations: List<TimingOption> = emptyList()
+        var baseline: List<Route> = emptyList()
+        var timingError: String? = null
+        val timingRequests = mutableListOf<Pair<SearchRequest, LocalDateTime?>>()
         val rechecks = mutableListOf<Pair<List<RouteSegment>, Double>>()
 
-        override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?) =
-            TimingResult(emptyList(), recommendations, null)
+        override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult {
+            timingRequests.add(search to arriveBy)
+            timingError?.let { throw RainRouteException(it) }
+            return TimingResult(baseline, recommendations, null)
+        }
 
         override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure {
             rechecks.add(segments to elapsedMinutes)
@@ -227,18 +238,23 @@ class AppFlowTest {
     }
 
     @Test
-    fun departureTimeIsChosenWithTheArrowsAndResetWithLeaveNow() {
+    fun editingTheTimeIsTransactionalAndCanResetToNow() {
         top("Find a route").performClick()
-        // Leaving now: nothing to reset, and no going back into the past.
-        button("Leave now").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Earlier hour").assertIsNotEnabled()
+        button("Change").performClick()
+        compose.onNodeWithContentDescription("5 minutes earlier").assertIsNotEnabled()
+        compose.onNodeWithText("Arrive by").performClick()
+        compose.onNodeWithContentDescription("Choose time of day").performClick()
+        Espresso.onView(withId(android.R.id.button1)).perform(click())
+        button("Cancel").performClick()
+        button("Leave now").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Later hour").performClick()
-        button("Leave now").assertIsEnabled()
-        compose.onNodeWithContentDescription("Earlier hour").assertIsEnabled()
-
-        button("Leave now").performClick()
-        button("Leave now").assertIsNotEnabled()
+        button("Change").performClick()
+        compose.onNodeWithContentDescription("5 minutes later").performClick()
+        button("Apply time").performClick()
+        button("Change").performClick()
+        button("Reset to now").performClick()
+        button("Apply time").performClick()
+        button("Leave now").assertIsDisplayed()
     }
 
     @Test
@@ -286,7 +302,9 @@ class AppFlowTest {
         button("Back").performClick()
 
         top("Find a route").performClick()
-        compose.onNodeWithContentDescription("Later hour").performClick()
+        button("Change").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
         compose.onNodeWithText("From").performTextInput("흑석")
         waitFor("Heukseok Station (Line 9)")
         compose.onNodeWithText("Heukseok Station (Line 9)").performClick()
@@ -317,6 +335,82 @@ class AppFlowTest {
     }
 
     @Test
+    fun backFromAnAlternativeKeepsItsCardInView() {
+        search()
+        scrollTo("Walk all the way")
+        compose.onNodeWithText("Walk all the way").performClick()
+        button("Back").performClick()
+        compose.onNodeWithText("Walk all the way").assertIsDisplayed()
+    }
+
+    @Test
+    fun arriveBySearchKeepsSwappedCoordinatesAndReusesOnlyMatchingRecommendations() {
+        val route = Route("direct", "Direct train", 35, 6, 1500, 0, emptyList(), rainScore = 6.0)
+        val later = seoulNow().plusMinutes(15)
+        repository.baseline = listOf(route)
+        repository.recommendations = listOf(TimingOption(later, later.plusMinutes(32),
+            route.copy(id = "sheltered", name = "Sheltered train", totalMinutes = 32, rainMinutes = 1), emptyList()))
+        top("Find a route").performClick()
+        button("Swap stops").assertIsNotEnabled()
+        compose.onNodeWithText("From").performTextInput("흑석")
+        waitFor("Heukseok Station (Line 9)")
+        compose.onNodeWithText("Heukseok Station (Line 9)").performClick()
+        compose.onNodeWithText("To").performTextInput("강남")
+        waitFor("Gangnam Station (Line 2)")
+        compose.onNodeWithText("Gangnam Station (Line 2)").performClick()
+        button("Swap stops").performClick()
+        compose.onNodeWithText("From").assertTextContains("Gangnam Station (Line 2)")
+        compose.onNodeWithText("To").assertTextContains("Heukseok Station (Line 9)")
+        button("Change").performClick()
+        compose.onNodeWithText("Arrive by").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
+        button("Find routes").performScrollTo().performClick()
+        waitFor("Direct train")
+
+        val (sent, deadline) = repository.timingRequests.single()
+        assertNull(sent.departure)
+        assertEquals(seoulNow().toLocalDate().plusDays(1), deadline!!.toLocalDate())
+        assertEquals("강남역 2호선", sent.origin)
+        assertEquals(Point(37.4979, 127.0276), sent.originPoint)
+        assertEquals("흑석역 9호선", sent.destination)
+        assertEquals(Point(37.5089, 126.9636), sent.destinationPoint)
+        button("Compare departure times").performClick()
+        compose.onNodeWithText("As planned · Direct train").assertIsDisplayed()
+        button("Close").performClick()
+        assertEquals(1, repository.timingRequests.size)
+        compose.onNodeWithText("High").performClick()
+        button("Compare departure times").performClick()
+        compose.onNodeWithText("Sheltered train").performClick()
+        compose.onNodeWithContentDescription("Map, Sheltered train").assertIsDisplayed()
+        assertEquals(listOf(sent to deadline, sent.copy(rainAvoidance = RainAvoidance.HIGH) to deadline), repository.timingRequests)
+        assertEquals(0, repository.routeSearches)
+    }
+
+    @Test
+    fun deadlineErrorsCanBeRetriedAndEmptyResultsPreserveTheForm() {
+        repository.timingError = "Server unavailable"
+        top("Find a route").performClick()
+        compose.onNodeWithText("From").performTextInput("Home")
+        compose.onNodeWithText("To").performTextInput("Work")
+        button("Change").performScrollTo().performClick()
+        compose.onNodeWithText("Arrive by").performClick()
+        button("Apply time").performClick()
+        button("Find routes").performScrollTo().performClick()
+        waitFor("Server unavailable")
+        repository.timingError = null
+        button("Try again").performClick()
+        waitFor("No routes by this time")
+        assertEquals(repository.timingRequests.first(), repository.timingRequests.last())
+        assertEquals(2, repository.timingRequests.size)
+        assertEquals(0, repository.routeSearches)
+        button("Edit trip").performClick()
+        compose.onNodeWithText("From").assertTextContains("Home")
+        compose.onNodeWithText("To").assertTextContains("Work")
+        compose.onNodeWithText("Arrive by", substring = true).assertExists()
+    }
+
+    @Test
     fun backOnAFoldedRouteBringsItsDetailsBack() {
         searchAndOpenBestRoute()
         compose.onNodeWithContentDescription("Hide panel").performClick()
@@ -344,7 +438,7 @@ class AppFlowTest {
         compose.onNodeWithText("Walk + Bus 7016").performClick()
         scrollTo("Covered shopping arcade, 200 m")
         compose.onNodeWithText("Covered shopping arcade, 200 m").assertIsDisplayed()
-        compose.onNodeWithText("Covered · 4 min out of the rain").assertIsDisplayed()
+        compose.onNodeWithText("Covered · 4 min out of the rain").performScrollTo().assertIsDisplayed()
         // The open part of the same walk still counts its rain, and says how heavy it is.
         compose.onNodeWithText("In the rain: 6 min · light rain (max 2.4 mm/h)").performScrollTo().assertIsDisplayed()
     }
@@ -391,7 +485,7 @@ class AppFlowTest {
         assertTrue(!isShown("Take Bus 7016 from 집"))
         compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
 
-        top("Find a route").performClick()
+        top("Show itinerary").performClick()
         scrollTo("Take Bus 7016 from 집")
         compose.onNodeWithText("Take Bus 7016 from 집").assertIsDisplayed()
     }

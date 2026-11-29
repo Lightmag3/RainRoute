@@ -10,6 +10,14 @@ import java.time.LocalDateTime
 class RainAvoidanceTest {
 
     @Test
+    fun sampleArrivalSearchIncludesTheDeadlineButNotLaterArrivals() = runBlocking {
+        val noon = LocalDateTime.of(2026, 11, 17, 12, 0)
+        val sample = FakeRainRouteRepository(now = { noon })
+        val result = sample.timing(SearchRequest("A", "B", null, RainAvoidance.MEDIUM), noon.plusMinutes(37))
+        assertEquals(setOf("indoor-shortcut", "fast-walk"), result.routes.map { it.id }.toSet())
+    }
+
+    @Test
     fun eachStopToTheRightCountsTheRainMore() {
         RainAvoidance.entries.zipWithNext().forEach { (left, right) ->
             assertTrue("$left should count the rain less than $right", left.weight < right.weight)

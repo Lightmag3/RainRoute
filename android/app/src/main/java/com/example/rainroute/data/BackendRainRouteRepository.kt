@@ -36,12 +36,8 @@ internal class BackendRainRouteRepository(
     }
 
     override suspend fun findRoutes(request: SearchRequest): List<Route> = withContext(Dispatchers.IO) {
-        try {
+        readForecast {
             RainRouteJson.routes(call("/api/mad/routes", RainRouteJson.request(request), timeoutMillis = 180000))
-        } catch (_: JSONException) {
-            throw RainRouteException("Could not read the route server response.")
-        } catch (_: DateTimeParseException) {
-            throw RainRouteException("Could not read the radar observation time from the route server.")
         }
     }
 

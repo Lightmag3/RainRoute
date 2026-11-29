@@ -37,7 +37,8 @@ fun TopBar(
     // Empty when nobody is logged in.
     username: String,
     onSelect: (TopItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    resumeItinerary: Boolean = false
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -61,13 +62,13 @@ fun TopBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_search),
+                    painterResource(if (resumeItinerary) R.drawable.ic_directions else R.drawable.ic_search),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    "Find a route",
+                    if (resumeItinerary) "Show itinerary" else "Find a route",
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (selected == TopItem.ROUTES) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                 )

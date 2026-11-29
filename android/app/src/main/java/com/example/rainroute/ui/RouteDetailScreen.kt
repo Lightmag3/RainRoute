@@ -67,28 +67,26 @@ fun RouteDetailScreen(
     val coveredMinutes = route.segments.filter { it.covered }.sumOf { it.minutes }
 
     Column(modifier = modifier) {
-        // The back button stays at the top; the rest scrolls, because the panel leaves room for the map.
-        // No title: a name such as "버스 → 버스" says less than the steps below it.
-        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
-            ScreenHeader(null, onBack)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackButton(onBack)
+            Column(Modifier.weight(1f)) {
+                Text(durationLabel(route.totalMinutes), style = BigNumber)
+                val times = departure?.let {
+                    "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)}"
+                }
+                Text(listOfNotNull(times, tripFacts(route)).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(durationLabel(route.totalMinutes), style = BigNumber)
-                    Text(
-                        listOfNotNull(departure?.let {
-                            "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)}"
-                        }, routeSummary(route)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
             item { JourneyBar(route) }
+            forecastFacts(route).takeIf(String::isNotBlank)?.let { facts ->
+                item { Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             item { TipCard(rainTip(route)) }
             if (coveredMinutes > 0) {
                 item {

@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +35,13 @@ import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.SavedRoute
 import com.example.rainroute.data.SearchRequest
-import com.example.rainroute.data.rankRoutes
+import com.example.rainroute.data.rain.RainRouteException
 import com.example.rainroute.ui.LoginScreen
 import com.example.rainroute.ui.PanelHandle
 import com.example.rainroute.ui.ProfileScreen
 import com.example.rainroute.ui.RadarControl
 import com.example.rainroute.ui.ResultsScreen
+import com.example.rainroute.ui.RouteResultsState
 import com.example.rainroute.ui.RouteDetailScreen
 import com.example.rainroute.ui.SavedRoutesScreen
 import com.example.rainroute.ui.SearchForm
@@ -52,6 +55,7 @@ import com.example.rainroute.commute.Commutes
 import com.example.rainroute.ui.weatherLabel
 import com.example.rainroute.ui.RainOverlay
 import kotlinx.coroutines.launch
+import java.time.LocalDateTime
 
 // The screens that can be shown in the panel under the top bar.
 enum class Screen { LOGIN, PROFILE, SEARCH, RESULTS, DETAIL, SAVED }
@@ -85,22 +89,18 @@ fun RainRouteApp(
     // only while the app is open.
     var rainAvoidance by remember { mutableStateOf(Preferences().rainAvoidance) }
     // The last search, and the routes it found.
-    var request by remember { mutableStateOf<SearchRequest?>(null) }
-    var searchedAt by remember { mutableStateOf(seoulNow()) }
-    var routes by remember { mutableStateOf(listOf<Route>()) }
+    var results by remember { mutableStateOf<RouteResultsState?>(null) }
     // The route that is open on the detail screen, and the search it came from
     // (a saved route brings its own).
     var selectedRoute by remember { mutableStateOf<Route?>(null) }
     var detailRequest by remember { mutableStateOf<SearchRequest?>(null) }
-    var optionArrival by remember { mutableStateOf<java.time.LocalDateTime?>(null) }
+    var optionArrival by remember { mutableStateOf<LocalDateTime?>(null) }
     var travelStarted by remember { mutableStateOf<Long?>(null) }
     var compareDepartures by remember { mutableStateOf(false) }
     // Where the route search was left (the form or the list of results), so that
     // 길찾기 can carry on there after a visit to another function.
     var routeScreen by remember { mutableStateOf(Screen.SEARCH) }
     var savedRoutes by remember { mutableStateOf(listOf<SavedRoute>()) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
     // Counts the searches, so a slow older search cannot overwrite a newer one.
     var searchNumber by remember { mutableIntStateOf(0) }
     // Where Back goes from the route detail screen (results or saved routes).
@@ -207,40 +207,25 @@ fun RainRouteApp(
         }
     }
 
-    fun search() {
-        val form = searchForm
-        val newRequest = SearchRequest(
-            origin = form.origin,
-            destination = form.destination,
-            // A chosen time that has passed in the meantime means leaving now.
-            departure = form.departure?.takeIf { it.isAfter(seoulNow()) },
-            rainAvoidance = rainAvoidance,
-            originPoint = form.originPoint,
-            destinationPoint = form.destinationPoint,
-            radarReplay = radarReplay
-        )
-        request = newRequest
-        searchedAt = seoulNow()
+    fun search(query: SearchRequest, deadline: LocalDateTime?) {
+        val now = seoulNow()
+        val newRequest = query.copy(departure = query.departure?.takeIf { deadline == null && it.isAfter(now) })
+        val pending = RouteResultsState(newRequest, now, deadline)
+        results = pending
+        compareDepartures = false
         screen = Screen.RESULTS
         searchNumber++
         val thisSearch = searchNumber
-        isLoading = true
-        errorMessage = null
         scope.launch {
-            var found = listOf<Route>()
-            var error: String? = null
-            try {
-                found = repository.findRoutes(newRequest)
-            } catch (e: Exception) {
-                error = "Could not load routes: ${e.message}"
+            val completed = try {
+                // /timing returns both the routes meeting the deadline and any better departures.
+                val timed = deadline?.let { repository.timing(newRequest, it) }
+                val found = timed?.routes ?: repository.findRoutes(newRequest)
+                pending.copy(loading = false, routes = found, timing = timed)
+            } catch (failure: RainRouteException) {
+                pending.copy(loading = false, error = failure.message ?: "The route search failed.")
             }
-            // The form stays filled in, so a second search can start while this one
-            // is still running. Only the newest one shows its result.
-            if (thisSearch == searchNumber) {
-                routes = found
-                errorMessage = error
-                isLoading = false
-            }
+            if (thisSearch == searchNumber) results = completed
         }
     }
 
@@ -261,6 +246,7 @@ fun RainRouteApp(
                 val inRouteSearch = screen == Screen.SEARCH || screen == Screen.RESULTS ||
                     (screen == Screen.DETAIL && detailFrom == Screen.RESULTS)
                 when {
+                    !panelOpen && screen == Screen.DETAIL -> show(Screen.DETAIL)
                     inRouteSearch -> show(screen)
                     // Logging in to save a found route, and changing one's mind.
                     screen == Screen.LOGIN && loginFrom == Screen.DETAIL && detailFrom == Screen.RESULTS ->
@@ -302,7 +288,11 @@ fun RainRouteApp(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val accountPage = panelOpen && (screen == Screen.PROFILE || screen == Screen.LOGIN)
-        val panelMaxHeight = maxHeight * if (screen == Screen.DETAIL) .45f else .6f
+        val panelMaxHeight = maxHeight * when (screen) {
+            Screen.RESULTS -> .68f
+            Screen.DETAIL -> .55f
+            else -> .6f
+        }
         val density = LocalDensity.current
         var coveredTop by remember { mutableIntStateOf(0) }
         RouteMap(
@@ -312,7 +302,7 @@ fun RainRouteApp(
             modifier = Modifier.fillMaxSize()
         )
         val rainOnMap = if (routeOnMap != null) (routeOnMap.rainMinutes ?: 0) > 0
-            else !isLoading && errorMessage == null && routes.any { (it.rainMinutes ?: 0) > 0 }
+            else results?.routes.orEmpty().any { (it.rainMinutes ?: 0) > 0 }
         if (rainAnimation && !accountPage && rainOnMap) RainOverlay()
         if (!accountPage && repository is BackendRainRouteRepository) {
             RadarControl(replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview,
@@ -321,14 +311,19 @@ fun RainRouteApp(
         }
         val route = selectedRoute
         val currentRequest = detailRequest
-        val departure = currentRequest?.departure ?: if (detailFrom == Screen.RESULTS) searchedAt else null
+        val departure = currentRequest?.departure ?: if (detailFrom == Screen.RESULTS) results?.startedAt else null
+        val resultList = key(searchNumber, rainAvoidance) { rememberLazyListState() }
         val content: @Composable () -> Unit = {
             when (screen) {
-                Screen.SEARCH -> SearchScreen(searchForm, { searchForm = it }, repository::suggestPlaces, { search() })
-                Screen.RESULTS -> {
-                    val ranked = remember(routes, rainAvoidance) { rankRoutes(routes, rainAvoidance) }
-                    val search = request?.copy(rainAvoidance = rainAvoidance)
-                    fun openRoute(chosen: Route, trip: SearchRequest?, arrival: java.time.LocalDateTime? = null) {
+                Screen.SEARCH -> SearchScreen(searchForm, { searchForm = it }, repository::suggestPlaces, onSearch = {
+                    val form = searchForm
+                    search(SearchRequest(origin = form.origin, destination = form.destination, departure = form.departure,
+                        rainAvoidance = rainAvoidance, originPoint = form.originPoint, destinationPoint = form.destinationPoint,
+                        radarReplay = radarReplay), form.arriveBy)
+                })
+                Screen.RESULTS -> results?.let { state ->
+                    val query = state.request.copy(rainAvoidance = rainAvoidance)
+                    fun openRoute(chosen: Route, trip: SearchRequest, arrival: LocalDateTime? = null) {
                         selectedRoute = chosen
                         detailRequest = trip
                         optionArrival = arrival
@@ -336,13 +331,14 @@ fun RainRouteApp(
                         detailFrom = Screen.RESULTS
                         screen = Screen.DETAIL
                     }
-                    if (search != null) ResultsScreen(search, ranked, isLoading, errorMessage, rainAvoidance, ::changeRainAvoidance,
-                        onSelectRoute = { openRoute(it, search) }, onBack = ::goBack,
-                        onTiming = { compareDepartures = true }, weather = observation?.takeIf { it.replay == search.radarReplay }?.weatherLabel())
-                    if (compareDepartures && search != null) TimingDialog(search, repository,
+                    ResultsScreen(state, rainAvoidance, ::changeRainAvoidance, resultList,
+                        onSelectRoute = { openRoute(it, query) }, onBack = ::goBack, onRetry = { search(state.request, state.arriveBy) },
+                        onTiming = { compareDepartures = true }, weather = observation?.takeIf { it.replay == query.radarReplay }?.weatherLabel())
+                    val cached = state.timing.takeIf { query == state.request }
+                    if (compareDepartures) TimingDialog(query, repository, state.arriveBy, cached,
                         onDismiss = { compareDepartures = false }) { option ->
                         compareDepartures = false
-                        openRoute(option.route, search.copy(departure = option.departure), option.arrival)
+                        openRoute(option.route, query.copy(departure = option.departure), option.arrival)
                     }
                 }
                 Screen.DETAIL -> if (route != null && currentRequest != null) {
@@ -435,7 +431,7 @@ fun RainRouteApp(
                     screen == Screen.SAVED || (screen == Screen.DETAIL && detailFrom == Screen.SAVED) -> TopItem.SAVED
                     else -> TopItem.ROUTES
                 }
-                TopBar(selected, username, ::openFromTop)
+                TopBar(selected, username, ::openFromTop, resumeItinerary = !panelOpen && screen == Screen.DETAIL)
                 if (panelOpen) Surface(modifier = Modifier.fillMaxWidth().heightIn(max = panelMaxHeight),
                     shape = RoundedCornerShape(24.dp), shadowElevation = 8.dp) {
                     Column {

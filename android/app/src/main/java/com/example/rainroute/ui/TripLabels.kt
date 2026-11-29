@@ -4,6 +4,7 @@ import com.example.rainroute.data.OpeningHours
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SegmentType
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -15,15 +16,25 @@ internal const val NO_RAIN_INFO = "강수 정보 없음"
 internal fun exposureLabel(minutes: Int?): String = minutes?.let { "$it min in rain" } ?: NO_RAIN_INFO
 private val tripDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
-internal fun tripDeparture(departure: LocalDateTime?): String {
-    if (departure == null) return "Leaving now"
+internal fun tripDayLabel(date: LocalDate): String {
     val today = seoulNow().toLocalDate()
-    val day = when (departure.toLocalDate()) {
+    return when (date) {
         today -> "today"
         today.plusDays(1) -> "tomorrow"
-        else -> departure.format(tripDay)
+        else -> date.format(tripDay)
     }
-    return "Leaving $day at ${departure.format(tripClock)}"
+}
+
+internal fun tripTimeLabel(departure: LocalDateTime?, arriveBy: LocalDateTime?): String {
+    val time = arriveBy ?: departure ?: return "Leave now"
+    val day = tripDayLabel(time.toLocalDate())
+    return if (arriveBy != null) "Arrive by ${time.format(tripClock)} $day" else "Leave $day at ${time.format(tripClock)}"
+}
+
+internal fun estimatedArrival(departure: LocalDateTime, minutes: Int): String {
+    val arrival = departure.plusMinutes(minutes.toLong())
+    val day = if (arrival.toLocalDate() == departure.toLocalDate()) "" else " · ${arrival.format(tripDay)}"
+    return "Est. arrival ${arrival.format(tripClock)}$day"
 }
 
 internal fun tripName(route: Route) = route.name.split(" → ").joinToString(" → ") {

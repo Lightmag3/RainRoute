@@ -12,14 +12,14 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 |---|---|
 | Map | The Kakao map fills the screen and is always there. Drag, pinch and double-tap to move and zoom; "+"/"−" buttons in the bottom right. The map stays flat and north-up (tilt and rotation are off). |
 | Top buttons | “Find a route”, ★ (Saved routes) and Profile. The signed-in avatar shows the account initial on navy. The radar pill at the bottom opens the latest observation or explains why it is unavailable. |
-| Panel | Search, results, route detail and saved routes open in the rounded panel below the buttons. The handle at the bottom folds it away without clearing the route. |
+| Panel | Search, results, route detail and saved routes open below the buttons. The handle folds the panel away without clearing the route. On a folded route, **Show itinerary** brings its details back. |
 | Back button | Goes back one step inside the panel. With the panel folded on a route, Back first brings the route details back. With nothing open, Back leaves the app. |
 | Rotation and settings | Turning the phone, switching dark mode, or changing the font size, bold text, display size or language keeps everything as it was (search, results, login, saved routes). |
 
 ## Route search
 
-- **From and To.** Pick a matching place to keep its coordinates, or type a name to look up when searching.
-- **Departure time.** Day, hour and minute steppers support five-minute increments up to six days ahead. “Leave now” resets the time.
+- **From and To.** Pick a matching place to keep its coordinates, or type a name to look up when searching. Swap stops moves both names and their coordinates together.
+- **Trip time.** The compact time row defaults to Leave now. Change opens a Leave at / Arrive by editor: choose a day, tap the clock to enter a time, or use five-minute adjustments. Times are in Seoul time and can be set up to six days ahead. Apply commits the change; Cancel leaves the trip untouched.
 - **Find routes** works without an account.
 
 ## Results
@@ -31,7 +31,8 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 - When no route could be ranked by rain, the reason is shown above the list (for example the radar is unavailable, or the departure is more than about two hours ahead).
 - Routes through a building that is closed or has unknown opening hours are left out (see Indoor shortcuts).
 - Tapping a route opens it and draws it on the map.
-- Compare departure times shows server-suggested departures and indoor waits; selecting one uses the supplied route without asking Kakao for it again.
+- Cards include estimated arrival and show the date for an overnight trip. Returning from a route keeps the results list position; a new search or changed ranking starts at the top.
+- An arrival deadline filters trips starting now and departures the server recommends within the next 30 minutes; it is not a timetable lookup for the last train of the day. Compare departure times shows the returned options against the baseline on the same wet-minutes scale when those values differ. Missing estimates have no bar. Choosing a departure uses the supplied route without asking Kakao for it again.
 
 ## Route detail
 

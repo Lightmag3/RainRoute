@@ -3,8 +3,16 @@ package com.example.rainroute.ui
 import com.example.rainroute.data.Route
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDateTime
 
 class RainLabelsTest {
+    @Test
+    fun estimatedArrivalIdentifiesOvernightTrips() {
+        val departure = LocalDateTime.of(2026, 12, 31, 23, 35)
+        assertEquals("Est. arrival 11:50 PM", estimatedArrival(departure, 15))
+        assertEquals("Est. arrival 12:15 AM · Jan 1", estimatedArrival(departure, 40))
+    }
+
     @Test
     fun umbrellaMeterDistinguishesUnknownDryAndHeavierRain() {
         val route = Route("r", "Route", 40, null, 0, 0, emptyList())

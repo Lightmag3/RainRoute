@@ -2,32 +2,41 @@ package com.example.rainroute.ui
 
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.*
+import com.example.rainroute.R
 import com.example.rainroute.data.rain.RainRouteException
+import java.time.LocalDateTime
 
 @Composable
-internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepository, onDismiss: () -> Unit,
-    onChoose: (TimingOption) -> Unit) {
+internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepository, arriveBy: LocalDateTime?,
+    cached: TimingResult?, onDismiss: () -> Unit, onChoose: (TimingOption) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    var result by remember(request, attempt) { mutableStateOf<TimingResult?>(null) }
-    var error by remember(request, attempt) { mutableStateOf<String?>(null) }
-    LaunchedEffect(request, attempt) {
-        try { result = repository.timing(request) }
+    var result by remember(request, arriveBy, attempt) { mutableStateOf(cached) }
+    var error by remember(request, arriveBy, attempt) { mutableStateOf<String?>(null) }
+    LaunchedEffect(request, arriveBy, attempt) {
+        if (cached != null) return@LaunchedEffect
+        try { result = repository.timing(request, arriveBy) }
         catch (failure: RainRouteException) { error = failure.message }
     }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Departure recommendations") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Departure options") }, text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val answer = result
+            if (arriveBy != null) item { Text(tripTimeLabel(null, arriveBy), style = MaterialTheme.typography.titleSmall) }
             when {
                 error != null -> item { Text(error!!, color = MaterialTheme.colorScheme.error) }
                 answer == null -> item { CircularProgressIndicator() }
@@ -35,20 +44,53 @@ internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepositor
                     if (answer.note != null || answer.options.isEmpty()) item {
                         Text(answer.note ?: "No alternative departure recommended.")
                     }
-                    items(answer.options) { option ->
-                        OutlinedButton(onClick = { onChoose(option) }, modifier = Modifier.fillMaxWidth()) {
-                            Column {
-                                Text("Leave ${option.departure.format(tripClock)} → ${option.arrival.format(tripClock)}")
-                                Text("${tripName(option.route)} · ${exposureLabel(option.route.rainMinutes)}")
-                                option.waits.forEach { Text("Wait ${it.minutes} min · ${PlaceLabels.guidance(it.place, request)}") }
+                    val baseline = answer.routes.firstOrNull()
+                    val knownMinutes = (listOfNotNull(baseline?.rainMinutes) + answer.options.mapNotNull { it.route.rainMinutes }).distinct()
+                    val barScale = knownMinutes.maxOrNull()?.takeIf { knownMinutes.size > 1 }
+                    if (answer.options.isNotEmpty()) item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Time in the rain", style = MaterialTheme.typography.titleMedium)
+                            Text(if (barScale == null) "Select a departure to see its steps."
+                                else "Shorter bars mean less time in rain. Select a departure to see its steps.",
+                                style = MaterialTheme.typography.bodySmall)
+                            if (baseline != null) {
+                                Text("As planned · ${tripName(baseline)}", style = MaterialTheme.typography.labelLarge)
+                                WetMinutes(baseline.rainMinutes, barScale)
                             }
                         }
+                    }
+                    items(answer.options) { option ->
+                        RouteCard(onClick = { onChoose(option) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Leave ${option.departure.format(tripClock)} → ${option.arrival.format(tripClock)}",
+                                    Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary)
+                            }
+                            Text(tripName(option.route), style = MaterialTheme.typography.bodyMedium)
+                            WetMinutes(option.route.rainMinutes, barScale)
+                            option.waits.forEach { Text("Wait ${it.minutes} min · ${PlaceLabels.guidance(it.place, request)}",
+                                style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                    if (answer.options.isNotEmpty()) {
+                        (listOfNotNull(baseline?.rainSource) + answer.options.mapNotNull { it.route.rainSource })
+                            .distinct().forEach { source -> item { RainCredit(source) } }
                     }
                 }
             }
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         dismissButton = { if (error != null) TextButton(onClick = { attempt++ }) { Text("Retry") } })
+}
+
+@Composable
+private fun WetMinutes(minutes: Int?, largest: Int?) {
+    val colors = MaterialTheme.colorScheme
+    Text(exposureLabel(minutes), style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
+    if (minutes != null && largest != null && largest > 0) Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(colors.primaryContainer)) {
+        if (minutes > 0) Box(Modifier.fillMaxWidth(minutes.toFloat() / largest).fillMaxHeight().background(colors.primary, CircleShape))
+    }
 }
 
 @Composable

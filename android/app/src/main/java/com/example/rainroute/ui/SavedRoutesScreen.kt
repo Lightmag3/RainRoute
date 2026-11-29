@@ -87,9 +87,11 @@ fun SavedRoutesScreen(
                         JourneyBar(saved.route)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val shape = RoundedCornerShape(12.dp)
+                            val padding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
                             Button(
                                 onClick = { onOpen(saved) },
                                 shape = shape,
+                                contentPadding = padding,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 44.dp)
@@ -102,6 +104,7 @@ fun SavedRoutesScreen(
                                     newName = saved.name
                                 },
                                 shape = shape,
+                                contentPadding = padding,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 44.dp)
@@ -111,6 +114,7 @@ fun SavedRoutesScreen(
                             OutlinedButton(
                                 onClick = { onDelete(saved) },
                                 shape = shape,
+                                contentPadding = padding,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 modifier = Modifier
