@@ -7,6 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
 import java.time.format.DateTimeParseException
+import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -38,21 +39,42 @@ internal class BackendRainRouteRepository(
         try {
             RainRouteJson.routes(call("/api/mad/routes", RainRouteJson.request(request), timeoutMillis = 180000))
         } catch (_: JSONException) {
-            throw RainRouteException("경로 서버의 응답을 읽을 수 없습니다.")
+            throw RainRouteException("Could not read the route server response.")
         } catch (_: DateTimeParseException) {
-            throw RainRouteException("경로 서버의 관측시각을 읽을 수 없습니다.")
+            throw RainRouteException("Could not read the radar observation time from the route server.")
         }
     }
 
-    suspend fun radarPreview(replay: Boolean): RadarPreview = withContext(Dispatchers.IO) {
+    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("search", RainRouteJson.request(search)).put("arrive_by", arriveBy?.toString())
+        readForecast { RainRouteJson.timing(call("/api/mad/timing", body, timeoutMillis = 180000)) }
+    }
+
+    override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double) =
+        withContext(Dispatchers.IO) {
+            val body = RainRouteJson.exposureRequest(segments, departure, elapsedMinutes)
+            readForecast { RainRouteJson.exposure(call("/api/mad/exposure", body, timeoutMillis = 75000)) }
+        }
+
+    private inline fun <T> readForecast(parse: () -> T): T = try {
+        parse()
+    } catch (_: JSONException) {
+        throw RainRouteException("Invalid forecast response from the route server.")
+    } catch (_: DateTimeParseException) {
+        throw RainRouteException("Invalid forecast time from the route server.")
+    } catch (_: IllegalArgumentException) {
+        throw RainRouteException("Invalid route data from the route server.")
+    }
+
+    suspend fun radarPreview(replay: Boolean, leadMinutes: Int): RadarPreview = withContext(Dispatchers.IO) {
         try {
-            val preview = RadarPreview.parse(call("/api/mad/radar?replay=$replay", timeoutMillis = 75000))
-            if (preview.replay != replay) throw JSONException("Unexpected radar mode")
+            val preview = RadarPreview.parse(call("/api/mad/radar?lead_minutes=$leadMinutes&replay=$replay", timeoutMillis = 75000))
+            if (preview.replay != replay || preview.leadMinutes != leadMinutes) throw JSONException("Unexpected radar frame")
             preview
         } catch (_: JSONException) {
-            throw RainRouteException("레이더 응답을 읽을 수 없습니다.")
+            throw RainRouteException("Could not read the radar response.")
         } catch (_: DateTimeParseException) {
-            throw RainRouteException("레이더 관측시각을 읽을 수 없습니다.")
+            throw RainRouteException("Could not read the radar observation time.")
         }
     }
 
@@ -88,16 +110,16 @@ internal class BackendRainRouteRepository(
         withContext(storageDispatcher) { local.deleteSavedRoute(username, id) }
 
     private fun call(path: String, body: JSONObject? = null, timeoutMillis: Int): JSONObject {
-        if (backendUrl.isBlank()) throw RainRouteException("RAINROUTE_BACKEND_URL에 경로 서버 주소를 설정해 주세요.")
+        if (backendUrl.isBlank()) throw RainRouteException("Set the route server address in RAINROUTE_BACKEND_URL.")
         val root = try {
             URI.create(backendUrl.trim().trimEnd('/'))
         } catch (_: IllegalArgumentException) {
-            throw RainRouteException("경로 서버 주소 형식을 확인해 주세요.")
+            throw RainRouteException("Check the format of the route server address.")
         }
         if (root.scheme !in setOf("http", "https") || root.host == null ||
             root.userInfo != null || root.query != null || root.fragment != null
         ) {
-            throw RainRouteException("경로 서버 주소 형식을 확인해 주세요.")
+            throw RainRouteException("Check the format of the route server address.")
         }
         try {
             val connection = URI.create("$root$path").toURL().openConnection() as HttpURLConnection
@@ -116,14 +138,14 @@ internal class BackendRainRouteRepository(
                 if (status !in 200..299) {
                     val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                         ?.let { runCatching { JSONObject(it).getString("detail") }.getOrNull() }
-                    throw RainRouteException(message ?: "경로 서버 요청에 실패했습니다. (HTTP $status)")
+                    throw RainRouteException(message ?: "The route server request failed. (HTTP $status)")
                 }
                 return connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
             } finally {
                 connection.disconnect()
             }
         } catch (_: IOException) {
-            throw RainRouteException("경로 서버에 연결할 수 없습니다. 서버 실행 상태와 주소를 확인해 주세요.")
+            throw RainRouteException("Could not connect to the route server. Check the address and that the server is running.")
         }
     }
 }

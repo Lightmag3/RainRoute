@@ -18,4 +18,10 @@ class MadController(private val service: MadRouteService) {
     @PostMapping("/routes")
     fun routes(@Valid @RequestBody request: SearchRequest): Map<String, List<Route>> =
         mapOf("routes" to service.routes(request))
+
+    @PostMapping("/timing")
+    fun timing(@Valid @RequestBody request: TimingRequest): TimingResult = service.timing(request)
+
+    @PostMapping("/exposure")
+    fun exposure(@Valid @RequestBody request: SavedExposureRequest): SavedExposure = service.savedExposure(request)
 }

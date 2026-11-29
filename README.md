@@ -2,17 +2,21 @@
 
 RainRoute is an Android app that finds public-transit and walking routes in Seoul and ranks them by how much rain you will walk in. The [Android project](android/) calls the [Spring Boot backend](backend/), which takes the routes from Kakao and estimates the rain on each one from Korea Meteorological Administration (KMA, 기상청) radar. Accounts and saved routes are kept on the phone.
 
-It is a team project for the mobile app development course (모바일앱개발). The app works like the Naver Map phone app: the map fills the screen, the functions are buttons on top of it, and an account is optional. All text in the app is Korean.
+It is a team project for the mobile app development course (모바일앱개발). The Android interface requests English map labels and displays Kakao station names using [Seoul Metro’s station-by-line directory](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do), e.g. **Heukseok Station (Line 9)**. Other Korean place names and suggestion addresses show a romanized spelling alongside the original. This works offline and does not change the name or coordinates used for routing. Provider instructions outside the recognized place names can still be in Korean.
+
+![RainRoute's map, search, results, route detail, folded map, profile, login and saved routes screens](docs/screenshots/english-walkthrough.png)
+
+The **Navy Umbrella (Style C)** screens above use sample routes and the labelled map illustration. With a configured Kakao key the app uses the interactive map.
 
 ## What it does
 
-- **Route search**: "출발지" and "도착지" with place suggestions while typing, and a departure time up to six days ahead ("지금 출발" for now).
-- **Results**: up to three transit routes and the walking route. Each shows the travel time, the minutes in the rain and how heavy it gets in KMA's words (e.g. "비 6분(약한 비)"), the fare and the transfers.
-- **Ranking by rain**: routes are ordered by travel time plus a weight times the route's rain score. The weight comes from the "비를 얼마나 피하고 싶나요?" slider on the profile page, from "빠른 경로 우선" to "비 피하기 우선". Moving the slider re-sorts the routes already found.
-- **Route detail**: the steps (walks shown as one step with the total distance), the rain on each step, and the route drawn on the map in colour by mode, with rainy walks in red.
+- **Route search**: tap “Find a route” for place suggestions and departure times up to six days ahead. “Leave now” resets the time.
+- **Results**: compare up to three transit routes and a walking route by travel time, fare, transfers and rain exposure. The umbrella meter and segment strip summarize each alternative.
+- **Ranking by rain**: choose Lowest through Highest in the results panel or on the Profile slider. Both re-sort the same routes without repeating the search.
+- **Route detail**: a floating panel shows the journey bar, rain advice and a step-by-step timeline. Fold the panel to explore the map; Android Back brings the details back.
 - **Covered walkways**: walks underground (from Kakao) and along mapped arcades and building passages (from OpenStreetMap) count as dry.
 - **Indoor shortcuts**: a route through a building is only offered when the building is open at that time (mock data only for now).
-- **Account (optional)**: save, rename and delete routes, and keep the rain setting. Accounts are made with 회원가입 and stored on the phone (SQLite, salted password hashes). The demo account `demo` / `1234` exists only with the mock data.
+- **Account (optional)**: sign up to save, rename and delete routes, and keep the rain setting. Accounts are stored on the phone (SQLite, salted password hashes). The demo account `demo` / `1234` exists only with the mock data.
 
 [FEATURES.md](FEATURES.md) describes every function in detail.
 
@@ -25,7 +29,7 @@ The route server does this, and shares one radar download among all searches for
 3. Only time outdoors counts: walking and waiting at bus stops. Rides, stations, underground walks and covered walkways are dry.
 4. Each outdoor minute adds the rain rate there, and heavy rain counts more than its share, so five minutes in a downpour weigh more than ten minutes of drizzle.
 
-Missing radar data is never treated as dry. Such a route shows "비 정보 없음" and is listed after the others. The rain is an experimental estimate, not an official forecast.
+Missing radar data is never treated as dry. A route with `rain_minutes: null` shows **강수 정보 없음** (no precipitation information) and is listed after ranked routes. Zero means the estimated time in rain is zero. The estimate is not an official forecast.
 
 ## Getting started
 
@@ -73,11 +77,17 @@ The Android tests use `FakeRainRouteRepository` for mock routes without a runnin
 
 ## Radar and replay
 
-Tap **레이더** in the lower-right corner to see the latest Seoul-area KMA observation. The radar panel shows the observation time in Seoul time, the intensity legend and the source credit.
+Tap the **radar status** at the bottom of the map. The slider requests `GET /api/mad/radar?lead_minutes=N` in five-minute steps from 0 to 120. The frame displays the server’s `valid_at` in Seoul time, not the timestamp of the original observation.
 
-To enable **과거 관측 재생** in a debug build, run the route server with `RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40` or another supported five-minute Seoul observation time. Selecting replay applies the recorded radar to subsequent route searches and labels the results with the original observation time. Select **현재 관측** to return to live weather. The app uses the route server's cache and credentials.
+To enable **Replay observation** in a debug build, run the route server with `RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40` or another supported five-minute Seoul observation time. Selecting replay applies the recorded radar to subsequent route searches and labels the results with the original observation time. Select **Live radar** to return to live weather. The app uses the route server's cache and credentials.
 
-The route server can compare routes using the expected rain exposure across several radar motion scenarios. If it sends a calibrated `rain_probability`, the route card and detail show **비 맞을 확률 …% (RainRoute 추정)** for rain encountered outdoors during the trip. See the [backend guide](backend/README.md#경로-강수-추정-모델) for model settings and verification.
+If the server sends a calibrated `rain_probability`, the route card and detail show the **chance of rain exposure (RainRoute estimate)** for time outdoors. See the [backend guide](backend/README.md#경로-강수-추정-모델) for model settings and verification.
+
+## Departure planning and commute rain
+
+- **Compare departure times** in the results panel calls `POST /api/mad/timing`. Choosing an option opens its returned itinerary at its returned departure time, without another route search. The detail graph plots the route’s `rain_timeline` samples in elapsed minutes and mm/h.
+- **Start trip** in route detail starts an elapsed-time clock (not GPS tracking). **Recheck rain** sends the same segments and elapsed minutes to `POST /api/mad/exposure` for the remaining trip.
+- **Saved routes → Commute alerts & widget** selects one route and a weekday departure time in Seoul. Add **RainRoute · Commute rain** from Android’s widget picker. It refreshes for the next departure and can be tapped to refresh manually. Optional notifications request a fresh `/exposure` estimate about 20 minutes before departure; Android background scheduling and network availability affect delivery. Removing the commute, deleting its saved route, or logging out clears the widget data and reminders.
 
 ## Tests
 

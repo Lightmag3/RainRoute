@@ -15,7 +15,7 @@ import org.json.JSONObject
 internal class LocalRainRouteStore(
     context: Context,
     databaseName: String? = "rainroute.db"
-) : SQLiteOpenHelper(context, databaseName, null, 1) {
+) : SQLiteOpenHelper(context, databaseName, null, 2) {
     @Volatile private var account: String? = null
     private val random = SecureRandom()
 
@@ -38,14 +38,16 @@ internal class LocalRainRouteStore(
                 username TEXT NOT NULL REFERENCES account(username) ON DELETE CASCADE,
                 name TEXT NOT NULL,
                 search_request TEXT NOT NULL,
-                route TEXT NOT NULL
+                route TEXT NOT NULL,
+                saved_on TEXT
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX saved_route_owner ON saved_route(username, id)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        error("Unsupported RainRoute database migration: $oldVersion to $newVersion")
+        check(oldVersion == 1 && newVersion == 2) { "Unsupported RainRoute database migration: $oldVersion to $newVersion" }
+        db.execSQL("ALTER TABLE saved_route ADD COLUMN saved_on TEXT")
     }
 
     fun login(username: String, password: String): Boolean {
@@ -94,7 +96,7 @@ internal class LocalRainRouteStore(
     fun getSavedRoutes(username: String): List<SavedRoute> {
         if (account != username) return emptyList()
         return readableDatabase.query(
-            "saved_route", arrayOf("id", "name", "search_request", "route"),
+            "saved_route", arrayOf("id", "name", "search_request", "route", "saved_on"),
             "username = ?", arrayOf(username), null, null, "id"
         ).use { cursor ->
             buildList {
@@ -103,7 +105,8 @@ internal class LocalRainRouteStore(
                         cursor.getInt(0),
                         cursor.getString(1),
                         RainRouteJson.request(JSONObject(cursor.getString(2))),
-                        RainRouteJson.route(JSONObject(cursor.getString(3)))
+                        RainRouteJson.route(JSONObject(cursor.getString(3))),
+                        cursor.getString(4)?.let(java.time.LocalDate::parse)
                     ))
                 }
             }
@@ -117,6 +120,7 @@ internal class LocalRainRouteStore(
             put("name", name)
             put("search_request", RainRouteJson.request(request).toString())
             put("route", RainRouteJson.route(route).toString())
+            put("saved_on", java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString())
         }
         writableDatabase.insertOrThrow("saved_route", null, values)
     }

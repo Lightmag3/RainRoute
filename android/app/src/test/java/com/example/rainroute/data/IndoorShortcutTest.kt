@@ -67,14 +67,14 @@ class IndoorShortcutTest {
     fun theMockDataOffersTheShortcutOnlyWhileTheBuildingIsOpen() = runBlocking {
         val request = SearchRequest("집", "학교", null, RainAvoidance.MEDIUM)
         val noon = FakeRainRouteRepository(now = { at(12) }).findRoutes(request).map { it.name }
-        assertTrue("건물 통과 지름길" in noon)
-        assertFalse("상가 통과 지름길" in noon)
+        assertTrue("Building shortcut" in noon)
+        assertFalse("Shopping arcade shortcut" in noon)
 
         val lateNight = FakeRainRouteRepository(now = { at(23, 30) }).findRoutes(request).map { it.name }
-        assertFalse("건물 통과 지름길" in lateNight)
+        assertFalse("Building shortcut" in lateNight)
         // A chosen departure time wins over the current time.
         val chosen = FakeRainRouteRepository(now = { at(23, 30) })
             .findRoutes(request.copy(departure = at(9))).map { it.name }
-        assertTrue("건물 통과 지름길" in chosen)
+        assertTrue("Building shortcut" in chosen)
     }
 }

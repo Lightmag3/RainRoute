@@ -20,20 +20,23 @@ class FakeRainRouteRepository(
     private val savedRouteOwners = mutableMapOf<Int, String>()
     private var nextSavedId = 1
 
+    private fun demoPlace(nativeName: String, nativeAddress: String, name: String, address: String, point: Point) =
+        PlaceSuggestion(nativeName, nativeAddress, point) to PlaceSuggestion(name, address, point)
+
     // A few well-known places, so that the suggestions also work without the Kakao API.
     // The coordinates are approximate.
     private val places = listOf(
-        PlaceSuggestion("흑석역 9호선", "서울 동작구 현충로 지하 90", Point(37.5089, 126.9636)),
-        PlaceSuggestion("중앙대학교 서울캠퍼스", "서울 동작구 흑석로 84", Point(37.5051, 126.9571)),
-        PlaceSuggestion("노량진역 1호선", "서울 동작구 노량진로 지하 151", Point(37.5142, 126.9424)),
-        PlaceSuggestion("강남역 2호선", "서울 강남구 강남대로 지하 396", Point(37.4979, 127.0276)),
-        PlaceSuggestion("강남구청", "서울 강남구 학동로 426", Point(37.5172, 127.0473)),
-        PlaceSuggestion("고속터미널역 3호선", "서울 서초구 신반포로 지하 188", Point(37.5049, 127.0049)),
-        PlaceSuggestion("서울역", "서울 용산구 한강대로 405", Point(37.5547, 126.9707)),
-        PlaceSuggestion("서울시청", "서울 중구 세종대로 110", Point(37.5663, 126.9779)),
-        PlaceSuggestion("홍대입구역 2호선", "서울 마포구 양화로 지하 160", Point(37.5572, 126.9245)),
-        PlaceSuggestion("여의도역 5호선", "서울 영등포구 의사당대로 지하 40", Point(37.5216, 126.9242)),
-        PlaceSuggestion("잠실역 2호선", "서울 송파구 올림픽로 지하 265", Point(37.5133, 127.1001))
+        demoPlace("흑석역 9호선", "서울 동작구 현충로 지하 90", "Heukseok Station (Line 9)", "90 Hyeonchung-ro, Dongjak-gu, Seoul", Point(37.5089, 126.9636)),
+        demoPlace("중앙대학교 서울캠퍼스", "서울 동작구 흑석로 84", "Chung-Ang University, Seoul Campus", "84 Heukseok-ro, Dongjak-gu, Seoul", Point(37.5051, 126.9571)),
+        demoPlace("노량진역 1호선", "서울 동작구 노량진로 지하 151", "Noryangjin Station (Line 1)", "151 Noryangjin-ro, Dongjak-gu, Seoul", Point(37.5142, 126.9424)),
+        demoPlace("강남역 2호선", "서울 강남구 강남대로 지하 396", "Gangnam Station (Line 2)", "396 Gangnam-daero, Gangnam-gu, Seoul", Point(37.4979, 127.0276)),
+        demoPlace("강남구청", "서울 강남구 학동로 426", "Gangnam-gu Office", "426 Hakdong-ro, Gangnam-gu, Seoul", Point(37.5172, 127.0473)),
+        demoPlace("고속터미널역 3호선", "서울 서초구 신반포로 지하 188", "Express Bus Terminal Station (Line 3)", "188 Sinbanpo-ro, Seocho-gu, Seoul", Point(37.5049, 127.0049)),
+        demoPlace("서울역", "서울 용산구 한강대로 405", "Seoul Station", "405 Hangang-daero, Yongsan-gu, Seoul", Point(37.5547, 126.9707)),
+        demoPlace("서울시청", "서울 중구 세종대로 110", "Seoul City Hall", "110 Sejong-daero, Jung-gu, Seoul", Point(37.5663, 126.9779)),
+        demoPlace("홍대입구역 2호선", "서울 마포구 양화로 지하 160", "Hongik Univ. Station (Line 2)", "160 Yanghwa-ro, Mapo-gu, Seoul", Point(37.5572, 126.9245)),
+        demoPlace("여의도역 5호선", "서울 영등포구 의사당대로 지하 40", "Yeouido Station (Line 5)", "40 Uisadang-daero, Yeongdeungpo-gu, Seoul", Point(37.5216, 126.9242)),
+        demoPlace("잠실역 2호선", "서울 송파구 올림픽로 지하 265", "Jamsil Station (Line 2)", "265 Olympic-ro, Songpa-gu, Seoul", Point(37.5133, 127.1001))
     )
 
     override suspend fun login(username: String, password: String): Boolean {
@@ -54,7 +57,8 @@ class FakeRainRouteRepository(
         delay(150)
         val text = query.trim()
         if (text.isEmpty()) return listOf()
-        return places
+        val korean = text.any { it in '가'..'힣' }
+        return places.map { (native, english) -> if (korean) native else english }
             .filter { it.name.contains(text, ignoreCase = true) || it.address.contains(text, ignoreCase = true) }
             // Places whose name matches come before places whose address matches.
             .sortedByDescending { it.name.contains(text, ignoreCase = true) }
@@ -67,98 +71,98 @@ class FakeRainRouteRepository(
         val routes = listOf(
             Route(
                 id = "walk-first",
-                name = "도보 후 7016번 버스",
+                name = "Walk + Bus 7016",
                 totalMinutes = 40,
                 rainMinutes = 6,
                 fare = 1500,
                 transfers = 0,
                 peakRainRate = 2.4,
                 segments = listOf(
-                    RouteSegment(SegmentType.WALK, "지붕 있는 상가 통로 200m", 4, 0, covered = true),
-                    RouteSegment(SegmentType.WALK, "${request.origin} 버스 정류장까지 도보", 6, 6, peakRainRate = 2.4),
-                    RouteSegment(SegmentType.BUS, "7016번 버스로 ${request.destination}까지", 30, 0)
+                    RouteSegment(SegmentType.WALK, "Covered shopping arcade, 200 m", 4, 0, covered = true),
+                    RouteSegment(SegmentType.WALK, "Walk to the bus stop at ${request.origin}", 6, 6, peakRainRate = 2.4),
+                    RouteSegment(SegmentType.BUS, "Take Bus 7016 to ${request.destination}", 30, 0)
                 )
             ),
             Route(
                 id = "bus-first",
-                name = "7016번 버스 후 도보",
+                name = "Bus 7016 + walk",
                 totalMinutes = 40,
                 rainMinutes = 0,
                 fare = 1500,
                 transfers = 0,
                 peakRainRate = 0.0,
                 segments = listOf(
-                    RouteSegment(SegmentType.BUS, "${request.origin}에서 7016번 버스", 30, 0),
-                    RouteSegment(SegmentType.WALK, "${request.destination}까지 도보 (비 그침)", 10, 0)
+                    RouteSegment(SegmentType.BUS, "Take Bus 7016 from ${request.origin}", 30, 0),
+                    RouteSegment(SegmentType.WALK, "Walk to ${request.destination} after the rain clears", 10, 0)
                 )
             ),
             Route(
                 id = "subway-indoor",
-                name = "9호선 + 지하 통로",
+                name = "Line 9 → Line 2",
                 totalMinutes = 44,
                 rainMinutes = 3,
                 fare = 1550,
                 transfers = 1,
                 peakRainRate = 0.8,
                 segments = listOf(
-                    RouteSegment(SegmentType.WALK, "지하철 입구까지 도보", 3, 3, peakRainRate = 0.8),
-                    RouteSegment(SegmentType.SUBWAY, "9호선 ${request.destination} 방면", 23, 0),
-                    RouteSegment(SegmentType.WAIT, "환승 대기 (실내)", 4, 0),
-                    RouteSegment(SegmentType.SUBWAY, "2호선 3개 역 이동", 8, 0),
-                    RouteSegment(SegmentType.INDOOR_WALK, "출구까지 지하 통로", 6, 0)
+                    RouteSegment(SegmentType.WALK, "Walk to the subway entrance", 3, 3, peakRainRate = 0.8),
+                    RouteSegment(SegmentType.SUBWAY, "Line 9 toward ${request.destination}", 23, 0),
+                    RouteSegment(SegmentType.WAIT, "Wait indoors for the connection", 4, 0),
+                    RouteSegment(SegmentType.SUBWAY, "Ride Line 2 for three stops", 8, 0),
+                    RouteSegment(SegmentType.INDOOR_WALK, "Take the underground passage to the exit", 6, 0)
                 )
             ),
             // Cuts through a building that is open 07:00-23:00.
             Route(
                 id = "indoor-shortcut",
-                name = "건물 통과 지름길",
+                name = "Building shortcut",
                 totalMinutes = 37,
                 rainMinutes = 3,
                 fare = 1500,
                 transfers = 0,
                 peakRainRate = 1.5,
                 segments = listOf(
-                    RouteSegment(SegmentType.WALK, "건물 입구까지 도보", 3, 3, peakRainRate = 1.5),
+                    RouteSegment(SegmentType.WALK, "Walk to the building entrance", 3, 3, peakRainRate = 1.5),
                     RouteSegment(
-                        SegmentType.INDOOR_WALK, "센트럴빌딩 1층 통로로 지름길", 4, 0,
+                        SegmentType.INDOOR_WALK, "Use the ground-floor passage in Central Building", 4, 0,
                         covered = true,
                         indoorShortcut = true,
                         openingHours = OpeningHours(LocalTime.of(7, 0), LocalTime.of(23, 0))
                     ),
-                    RouteSegment(SegmentType.SUBWAY, "9호선 ${request.destination} 방면", 25, 0),
-                    RouteSegment(SegmentType.WALK, "${request.destination}까지 도보", 5, 0)
+                    RouteSegment(SegmentType.SUBWAY, "Line 9 toward ${request.destination}", 25, 0),
+                    RouteSegment(SegmentType.WALK, "Walk to ${request.destination}", 5, 0)
                 )
             ),
             // Cuts through a building whose opening hours are not known: never offered.
             Route(
                 id = "unknown-shortcut",
-                name = "상가 통과 지름길",
+                name = "Shopping arcade shortcut",
                 totalMinutes = 33,
                 rainMinutes = 2,
                 fare = 1500,
                 transfers = 0,
                 peakRainRate = 1.0,
                 segments = listOf(
-                    RouteSegment(SegmentType.WALK, "상가 입구까지 도보", 2, 2, peakRainRate = 1.0),
+                    RouteSegment(SegmentType.WALK, "Walk to the arcade entrance", 2, 2, peakRainRate = 1.0),
                     RouteSegment(
-                        SegmentType.INDOOR_WALK, "중앙상가 1층 통로로 지름길", 3, 0,
+                        SegmentType.INDOOR_WALK, "Use the ground-floor passage in Central Arcade", 3, 0,
                         covered = true,
                         indoorShortcut = true,
                         openingHours = null
                     ),
-                    RouteSegment(SegmentType.BUS, "7016번 버스로 ${request.destination}까지", 28, 0)
+                    RouteSegment(SegmentType.BUS, "Take Bus 7016 to ${request.destination}", 28, 0)
                 )
             ),
             Route(
                 id = "fast-walk",
-                name = "걸어서 이동",
+                name = "Walk all the way",
                 totalMinutes = 35,
                 rainMinutes = 35,
                 fare = 0,
                 transfers = 0,
                 peakRainRate = 8.5,
                 segments = listOf(
-                    RouteSegment(SegmentType.WALK, "${request.origin}에서 ${request.destination}까지 도보", 35, 35, peakRainRate = 8.5)
+                    RouteSegment(SegmentType.WALK, "Walk from ${request.origin} to ${request.destination}", 35, 35, peakRainRate = 8.5)
                 )
             )
         )
@@ -169,7 +173,7 @@ class FakeRainRouteRepository(
         val scored = routes.map { route ->
             route.copy(
                 rainScore = route.rainMinutes?.let { it * (1 + (route.peakRainRate ?: 0.0) / 10) },
-                rainSource = route.rainMinutes?.let { "예시 데이터" }
+                rainSource = route.rainMinutes?.let { "Sample data" }
             )
         }
         // The mock routes have no real coordinates. So that they can still be drawn on
@@ -212,6 +216,12 @@ class FakeRainRouteRepository(
         return preferences[username] ?: Preferences()
     }
 
+    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult =
+        TimingResult(emptyList(), emptyList(), "Departure recommendations need live radar data.")
+
+    override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure =
+        Exposure(null, null, null, null, "Live radar is unavailable in sample mode.", emptyList())
+
     override suspend fun savePreferences(username: String, preferences: Preferences) {
         this.preferences[username] = preferences
     }
@@ -223,7 +233,7 @@ class FakeRainRouteRepository(
     override suspend fun saveRoute(username: String, name: String, request: SearchRequest, route: Route) {
         val id = nextSavedId
         nextSavedId++
-        savedRoutes.add(SavedRoute(id, name, request, route))
+        savedRoutes.add(SavedRoute(id, name, request, route, now().toLocalDate()))
         savedRouteOwners[id] = username
     }
 

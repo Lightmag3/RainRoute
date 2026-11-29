@@ -17,8 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,7 +39,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
+import com.example.rainroute.R
 import androidx.compose.ui.window.Dialog
 import com.example.rainroute.BuildConfig
 import com.example.rainroute.data.RadarPreview
@@ -47,60 +53,88 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
-private val radarTime = DateTimeFormatter.ofPattern("uuuu년 M월 d일 HH:mm", Locale.KOREA)
+private val radarTime = DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm", Locale.ENGLISH)
     .withZone(ZoneId.of("Asia/Seoul"))
 
 internal fun radarTimeLabel(time: Instant): String = radarTime.format(time)
 
 private val legend = listOf(
-    "무강수" to Color(0xFFE6EDF0),
-    "약함" to Color(0xFF72B8EE),
-    "보통" to Color(0xFF2369B1),
-    "강함" to Color(0xFFD88427),
-    "자료 없음" to Color(0xFF7D8997)
+    "No rain" to Color(0xFFE6EDF0),
+    "Light" to Color(0xFF72B8EE),
+    "Moderate" to Color(0xFF2369B1),
+    "Heavy" to Color(0xFFD88427),
+    "No data" to Color(0xFF7D8997)
 )
 private val pixelColors = legend.map { it.second.toArgb() }.toIntArray()
+
+internal fun RadarPreview.weatherLabel(): String {
+    val weather = when {
+        cells.any { it in '1'..'3' } -> "Rain in the Seoul area"
+        cells.all { it == '4' } -> "No radar coverage"
+        else -> "No rain detected in observed areas"
+    }
+    val time = radarTimeLabel(validAt)
+    return "$weather · KMA ${if (replay) "replay" else "radar"} $time KST"
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RadarControl(
     replay: Boolean,
     onReplayChange: (Boolean) -> Unit,
-    load: suspend (Boolean) -> RadarPreview,
+    load: suspend (Boolean, Int) -> RadarPreview,
     modifier: Modifier = Modifier,
+    onObservation: (RadarPreview?) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
-    ElevatedButton(onClick = { open = true }, modifier = modifier) {
-        Text(if (replay) "레이더 재생 중" else "레이더")
-    }
-    if (!open) return
-
     var requestedReplay by remember { mutableStateOf(replay) }
+    var sliderMinutes by remember { mutableIntStateOf(0) }
+    var leadMinutes by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var preview by remember { mutableStateOf<RadarPreview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var replayAvailable by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(requestedReplay, refresh) {
+    var observation by remember { mutableStateOf<RadarPreview?>(null) }
+    LaunchedEffect(requestedReplay, leadMinutes, refresh) {
         preview = null
+        if (leadMinutes == 0) { observation = null; onObservation(null) }
         error = null
         try {
-            val frame = load(requestedReplay)
+            val frame = load(requestedReplay, leadMinutes)
             preview = frame
+            if (leadMinutes == 0) { observation = frame; onObservation(frame) }
             replayAvailable = frame.replayAvailable
             onReplayChange(frame.replay)
         } catch (failure: RainRouteException) {
-            error = failure.message ?: "레이더 자료를 불러오지 못했습니다."
+            error = failure.message ?: "Could not load the radar data."
         }
     }
 
-    Dialog(onDismissRequest = { open = false }) {
+    val current = observation
+    Surface(onClick = { open = true }, modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(R.drawable.ic_drop), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(current?.weatherLabel() ?: if (error == null) "Loading radar…" else "Radar unavailable",
+                style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (!open) return
+    fun close() { open = false; sliderMinutes = 0; leadMinutes = 0 }
+    Dialog(onDismissRequest = ::close) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("강수 레이더", style = MaterialTheme.typography.titleLarge)
+                Text("Rain radar", style = MaterialTheme.typography.titleLarge)
+                Text("Forecast lead: $sliderMinutes min")
+                Slider(value = sliderMinutes.toFloat(), onValueChange = { sliderMinutes = it.roundToInt() },
+                    onValueChangeFinished = { leadMinutes = sliderMinutes }, valueRange = 0f..120f, steps = 23,
+                    modifier = Modifier.semantics { contentDescription = "Forecast lead in minutes" })
                 if (BuildConfig.DEBUG) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -109,13 +143,13 @@ internal fun RadarControl(
                                 onReplayChange(false)
                                 requestedReplay = false
                             },
-                            label = { Text("현재 관측") }
+                            label = { Text("Live radar") }
                         )
                         FilterChip(
                             selected = requestedReplay,
                             enabled = replayAvailable != false,
                             onClick = { requestedReplay = true },
-                            label = { Text("과거 관측 재생") }
+                            label = { Text("Replay observation") }
                         )
                     }
                 }
@@ -129,14 +163,14 @@ internal fun RadarControl(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressIndicator(Modifier.size(22.dp))
-                        Text("관측을 불러오는 중")
+                        Text("Loading observation…")
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { refresh++ }, enabled = frame != null || problem != null) {
-                        Text(if (problem == null) "새로고침" else "다시 시도")
+                        Text(if (problem == null) "Refresh" else "Retry")
                     }
-                    TextButton(onClick = { open = false }) { Text("닫기") }
+                    TextButton(onClick = ::close) { Text("Close") }
                 }
             }
         }
@@ -150,19 +184,19 @@ private fun RadarObservation(frame: RadarPreview) {
         val pixels = IntArray(frame.cells.length) { pixelColors[frame.cells[it] - '0'] }
         Bitmap.createBitmap(pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
-    val time = radarTimeLabel(frame.observedAt)
+    val time = radarTimeLabel(frame.validAt)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
-            if (frame.replay) "$time 관측 재생" else "$time 관측 · 한국시간",
+            "${if (frame.replay) "Replay · " else ""}${if (frame.leadMinutes > 0) "Forecast" else "Observed"} $time KST",
             style = MaterialTheme.typography.bodyMedium,
             color = if (frame.replay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
-        if (frame.replay) Text("이후 길찾기에 적용", style = MaterialTheme.typography.bodySmall)
+        if (frame.replay) Text("Applies to the next route search", style = MaterialTheme.typography.bodySmall)
     }
-    Text("서울 주변 · 북쪽 ↑", style = MaterialTheme.typography.labelMedium)
+    Text("Seoul area · North ↑", style = MaterialTheme.typography.labelMedium)
     Image(
         painter = remember(image) { BitmapPainter(image, filterQuality = FilterQuality.None) },
-        contentDescription = "서울 주변 500m 격자 강수 관측",
+        contentDescription = "Rainfall around Seoul on a 500 m grid",
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxWidth().height(200.dp)
     )
@@ -178,7 +212,7 @@ private fun RadarObservation(frame: RadarPreview) {
         }
     }
     Text(
-        "기상청 「레이더 강수량(HSR)」을 RainRoute 팀이 재가공",
+        frame.rainSource,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

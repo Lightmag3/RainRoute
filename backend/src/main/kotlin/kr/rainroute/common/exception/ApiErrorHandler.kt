@@ -24,25 +24,25 @@ class ApiErrorHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException::class, HandlerMethodValidationException::class)
     fun validation(request: HttpServletRequest) =
-        response(422, "invalid_input", "필수 항목과 입력 범위를 확인해 주세요.", request)
+        response(422, "invalid_input", "Check the required fields and input ranges.", request)
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun json(request: HttpServletRequest) = response(400, "malformed_json", "JSON 필드와 자료형을 확인해 주세요.", request)
+    fun json(request: HttpServletRequest) = response(400, "malformed_json", "Check the JSON fields and data types.", request)
 
     @ExceptionHandler(MissingServletRequestParameterException::class, MethodArgumentTypeMismatchException::class)
-    fun query(request: HttpServletRequest) = response(400, "invalid_query", "검색 파라미터를 확인해 주세요.", request)
+    fun query(request: HttpServletRequest) = response(400, "invalid_query", "Check the query parameters.", request)
 
     @ExceptionHandler(NoResourceFoundException::class)
-    fun missing(request: HttpServletRequest) = response(404, "not_found", "요청한 경로가 없습니다.", request)
+    fun missing(request: HttpServletRequest) = response(404, "not_found", "The requested resource was not found.", request)
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
-    fun media(request: HttpServletRequest) = response(415, "unsupported_media_type", "Content-Type을 확인해 주세요.", request)
+    fun media(request: HttpServletRequest) = response(415, "unsupported_media_type", "Check the Content-Type header.", request)
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
-    fun method(request: HttpServletRequest) = response(405, "method_not_allowed", "지원하지 않는 HTTP 메서드입니다.", request)
+    fun method(request: HttpServletRequest) = response(405, "method_not_allowed", "Unsupported HTTP method.", request)
 
     @ExceptionHandler(Exception::class)
-    fun unknown(request: HttpServletRequest) = response(500, "internal_error", "서버 처리 중 오류가 발생했습니다.", request)
+    fun unknown(request: HttpServletRequest) = response(500, "internal_error", "The server could not process the request.", request)
 
     private fun response(status: Int, code: String, detail: String, request: HttpServletRequest): ResponseEntity<Map<String, Any>> {
         val id = UUID.randomUUID().toString()

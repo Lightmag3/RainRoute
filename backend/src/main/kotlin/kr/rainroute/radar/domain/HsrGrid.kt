@@ -64,6 +64,6 @@ data class HsrGrid(
             return HsrGrid(time, nx, ny, values)
         }
 
-        private fun invalid() = ApiException(502, "invalid_radar_binary_length", "기상청 레이더 격자 크기와 수치자료 형식을 확인할 수 없습니다.")
+        private fun invalid() = ApiException(502, "invalid_radar_binary_length", "Unrecognized KMA radar grid size or data format.")
     }
 }

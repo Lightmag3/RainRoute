@@ -27,9 +27,9 @@ class RainAvoidanceTest {
             repository.findRoutes(SearchRequest("집", "학교", null, level)).first().name
 
         // 37 minutes with 3 minutes of light rain against 40 minutes and dry.
-        assertEquals("건물 통과 지름길", best(RainAvoidance.VERY_LOW))
-        assertEquals("7016번 버스 후 도보", best(RainAvoidance.MEDIUM))
-        assertEquals("7016번 버스 후 도보", best(RainAvoidance.VERY_HIGH))
+        assertEquals("Building shortcut", best(RainAvoidance.VERY_LOW))
+        assertEquals("Bus 7016 + walk", best(RainAvoidance.MEDIUM))
+        assertEquals("Bus 7016 + walk", best(RainAvoidance.VERY_HIGH))
     }
 
     @Test

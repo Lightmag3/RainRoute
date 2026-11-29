@@ -1,17 +1,22 @@
 package com.example.rainroute.ui
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,8 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.RainAvoidance
 import kotlin.math.roundToInt
 
-// "프로필" at the top opens this page: the account, and how the routes should be ranked.
-// The setting also works for a guest; an account only keeps it for next time.
+// The profile button at the top opens this page: the account, and how the routes should be
+// ranked. The setting also works for a guest; an account only keeps it for next time.
 @Composable
 fun ProfileScreen(
     // Empty when nobody is logged in.
@@ -39,34 +44,89 @@ fun ProfileScreen(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ScreenHeader("프로필", onBack)
+        ScreenHeader("Profile", onBack)
 
-        if (username.isEmpty()) {
-            Text("로그인하지 않았습니다.")
-            Text(
-                "로그인하면 경로를 저장하고 아래 설정을 계정에 보관할 수 있습니다.",
-                style = MaterialTheme.typography.bodySmall
-            )
-            OutlinedButton(onClick = onLogin) {
-                Text("로그인")
+        RouteCard {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (username.isEmpty()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(52.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            if (username.isEmpty()) "?" else username.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (username.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (username.isEmpty()) {
+                        Text("You're not logged in.", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Log in to save routes and keep the setting below in your account.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text("Hi, $username", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Logged in · account saved on this phone",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
-        } else {
-            Text("$username 님")
-            OutlinedButton(onClick = onLogout) {
-                Text("로그아웃")
+            OutlinedButton(
+                onClick = if (username.isEmpty()) onLogin else onLogout,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (username.isEmpty()) "Log in" else "Log out")
             }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        RouteCard {
+            RainAvoidanceSlider(rainAvoidance, onRainAvoidanceChange)
+        }
 
-        RainAvoidanceSlider(rainAvoidance, onRainAvoidanceChange)
+        RouteCard {
+            Text("How we estimate rain", style = MaterialTheme.typography.titleSmall)
+            HOW_IT_WORKS.forEachIndexed { index, line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${index + 1}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 
-private const val QUESTION = "비를 얼마나 피하고 싶나요?"
+// What the route server does, in short (see "How the rain is estimated" in FEATURES.md).
+private val HOW_IT_WORKS = listOf(
+    "Two KMA radar images, 5 minutes apart, show where the rain is and how it is moving.",
+    "Each route is followed minute by minute. Only time outdoors counts: walking and waiting at a bus stop. Buses, subways, stations and covered paths stay dry.",
+    "Heavier rain counts for more: 5 minutes in a downpour weigh more than 10 minutes of drizzle.",
+    "The radar reaches about 2 hours ahead. Later trips are sorted by time only."
+)
+
+private const val QUESTION = "How much do you want to avoid rain?"
 
 // The rain setting as a slider with a stop for each level. On the left the travel time
 // counts most, on the right staying out of the rain.
@@ -77,15 +137,17 @@ private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) 
     val captionColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(QUESTION, modifier = Modifier.weight(1f))
-            Text(
-                rainAvoidanceLabel(level),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        Text("경로를 추천하는 순서에 반영됩니다.", style = MaterialTheme.typography.bodySmall)
+        Text(QUESTION, style = MaterialTheme.typography.titleSmall)
+        Text(
+            rainAvoidanceLabel(level),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Text(
+            "Used to rank the routes you get.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Slider(
             value = level.ordinal.toFloat(),
@@ -98,6 +160,13 @@ private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) 
             valueRange = 0f..levels.lastIndex.toFloat(),
             // The stops between the two ends.
             steps = levels.size - 2,
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                activeTickColor = MaterialTheme.colorScheme.onPrimary,
+                inactiveTickColor = MaterialTheme.colorScheme.outline
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp)
@@ -111,26 +180,35 @@ private fun RainAvoidanceSlider(level: RainAvoidance, onChange: (RainAvoidance) 
                 }
         )
         Row {
-            Text("빠른 경로 우선", style = captionStyle, color = captionColor, modifier = Modifier.weight(1f))
-            Text("비 피하기 우선", style = captionStyle, color = captionColor)
+            Text("Fastest first", style = captionStyle, color = captionColor, modifier = Modifier.weight(1f))
+            Text("Driest first", style = captionStyle, color = captionColor)
         }
 
         // Under the slider, so that the slider does not move when this text gets longer
         // or shorter while it is dragged.
-        Text(
-            rainAvoidanceHint(level),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 12.dp)
-        )
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+        ) {
+            Text(
+                rainAvoidanceHint(level),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            )
+        }
     }
 }
 
 private fun rainAvoidanceHint(level: RainAvoidance): String {
     return when (level) {
-        RainAvoidance.VERY_LOW -> "비를 꽤 맞더라도 빠른 경로를 추천합니다."
-        RainAvoidance.LOW -> "비를 조금 맞더라도 빠른 경로를 추천합니다."
-        RainAvoidance.MEDIUM -> "걸리는 시간과 비를 함께 고려합니다."
-        RainAvoidance.HIGH -> "조금 돌아가더라도 비를 덜 맞는 경로를 추천합니다."
-        RainAvoidance.VERY_HIGH -> "많이 돌아가더라도 비를 덜 맞는 경로를 추천합니다."
+        RainAvoidance.VERY_LOW -> "Recommends fast routes, even with quite a lot of rain."
+        RainAvoidance.LOW -> "Recommends fast routes, even with a little rain."
+        RainAvoidance.MEDIUM -> "Weighs travel time and rain together."
+        RainAvoidance.HIGH -> "Recommends drier routes, even if they take a little longer."
+        RainAvoidance.VERY_HIGH -> "Recommends drier routes, even if they take much longer."
     }
 }

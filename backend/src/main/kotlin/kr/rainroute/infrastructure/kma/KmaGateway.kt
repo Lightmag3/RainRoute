@@ -63,7 +63,7 @@ class KmaGateway(
         val after = liveFrame(latest)
         val forecast = forecast(before, after)
         if (!forecast.fresh(clock.instant())) {
-            throw ApiException(503, "stale_forecast", "강수 관측이 30분보다 오래되었습니다.")
+            throw ApiException(503, "stale_forecast", "The latest rainfall observation is more than 30 minutes old.")
         }
         liveBefore = before
         liveForecast = forecast
@@ -106,9 +106,9 @@ class KmaGateway(
     }
 
     private fun replayObservationTime(): Instant {
-        val latest = replayAt ?: throw ApiException(404, "radar_replay_unavailable", "서버에 저장된 재생 레이더가 설정되지 않았습니다.")
+        val latest = replayAt ?: throw ApiException(404, "radar_replay_unavailable", "No recorded radar is configured on the server.")
         if (latest.isAfter(clock.instant())) {
-            throw ApiException(409, "radar_replay_in_future", "재생 관측시각이 아직 지나지 않았습니다.")
+            throw ApiException(409, "radar_replay_in_future", "The replay observation is dated in the future.")
         }
         return latest
     }
@@ -133,7 +133,7 @@ class KmaGateway(
         try {
             Files.newInputStream(path).use { it.transferTo(crop) }
         } catch (_: IOException) {
-            throw ApiException(503, "radar_replay_file", "저장된 레이더 파일을 읽을 수 없습니다.")
+            throw ApiException(503, "radar_replay_file", "Could not read the recorded radar file.")
         }
         return crop.grid(at)
     }
@@ -143,7 +143,7 @@ class KmaGateway(
 
     private fun forecast(before: HsrGrid, after: HsrGrid): RadarForecast {
         val center = coordinates.locate(Point(37.55, 126.975))
-            ?: throw ApiException(503, "radar_coordinate_missing", "서울 좌표 자료가 없습니다.")
+            ?: throw ApiException(503, "radar_coordinate_missing", "The Seoul coordinate grid is unavailable.")
         val motion = estimator.estimate(before, after, center)
         val dry = estimator.clearlyDry(before, after, center)
         val scenarios = if (!dry && properties.radarModel != RadarMotionModel.BASELINE) {
@@ -155,7 +155,7 @@ class KmaGateway(
     }
 
     private fun fetch(at: Instant): HsrGrid {
-        if (properties.kmaKey.isBlank()) throw ApiException(503, "missing_kma_api_key", "기상청 API 키가 설정되지 않았습니다.")
+        if (properties.kmaKey.isBlank()) throw ApiException(503, "missing_kma_api_key", "The KMA API key is not configured.")
         val params = mapOf("tm" to KMA_TIME.format(at), "cmp" to "HSR", "qcd" to "MSK", "obs" to "ECHO",
             "map" to "HB", "disp" to "B", "authKey" to properties.kmaKey)
         val crop = HsrCrop()

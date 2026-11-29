@@ -13,6 +13,11 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
+import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SegmentType
+import java.time.Instant
+import java.time.LocalDateTime
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -39,6 +44,57 @@ class BackendRainRouteRepositoryTest {
     fun stop() = server.close()
 
     @Test
+    fun radarUsesRequestedLeadAndTheServersValidTime() = runBlocking {
+        server.respond(200, """{"observed_at":"2026-11-18T02:40:00Z","valid_at":"2026-11-18T03:10:00Z",
+            "lead_minutes":30,"replay":true,"replay_available":true,"width":2,"height":1,"cells":"14","rain_source":"KMA"}""")
+        val frame = repository().radarPreview(true, 30)
+        assertEquals("GET /api/mad/radar?lead_minutes=30&replay=true HTTP/1.1", server.requests.single().line)
+        assertEquals(Instant.parse("2026-11-18T03:10:00Z"), frame.validAt)
+    }
+
+    @Test
+    fun timingReturnsTheOptionRouteAndItsTimeline() = runBlocking {
+        server.respond(200, """{"routes":[],"options":[{"departure":"2026-11-27T17:10","arrival":"2026-11-27T17:23",
+            "waits":[{"place":"Station","minutes":5}],"route":{"id":"with-wait","name":"Subway","total_minutes":13,
+            "rain_minutes":1,"fare":1500,"transfers":0,"segments":[],"rain_timeline":[{"minute":2.5,"rate":1.7,
+            "radar_x":22,"radar_y":19}],"radar_departure_at":"2026-11-27T08:10:00Z"}}]}""")
+        val search = SearchRequest("A", "B", null, RainAvoidance.HIGH, originPoint = Point(37.5, 127.0), radarReplay = true)
+        val deadline = LocalDateTime.parse("2026-11-27T17:30")
+        val option = repository().timing(search, deadline).options.single()
+        val sent = server.requests.single()
+        assertEquals("POST /api/mad/timing HTTP/1.1", sent.line)
+        val body = JSONObject(sent.body)
+        assertEquals(deadline.toString(), body.getString("arrive_by"))
+        assertTrue(body.getJSONObject("search").getBoolean("radar_replay"))
+        assertEquals("with-wait", option.route.id)
+        assertEquals(2.5, option.route.rainTimeline.single().minute, 0.0)
+        assertEquals(1.7, option.route.rainTimeline.single().rate, 0.0)
+        assertEquals(5, option.waits.single().minutes)
+    }
+
+    @Test
+    fun remainingAndScheduledExposureUseSnapshotsWithoutRouting() = runBlocking {
+        val repo = repository()
+        val segments = listOf(RouteSegment(SegmentType.WAIT, "Platform", 2, 0, listOf(Point(37.51, 127.01)),
+            covered = true, exposed = false, durationSeconds = 91.5))
+        val unknown = """{"rain_minutes":null,"peak_rain_rate":null,"note":"Outside horizon","sections":[]}"""
+        server.respond(200, unknown)
+        assertNull(repo.exposure(segments, elapsedMinutes = 1.25).rainMinutes)
+        server.respond(200, """{"rain_minutes":0,"sections":[]}""")
+        val departure = LocalDateTime.parse("2026-11-30T08:30")
+        assertEquals(0, repo.exposure(segments, departure = departure).rainMinutes)
+        assertEquals(List(2) { "POST /api/mad/exposure HTTP/1.1" }, server.requests.map { it.line })
+        val travel = JSONObject(server.requests[0].body)
+        assertEquals(1.25, travel.getDouble("elapsed_minutes"), 0.0)
+        assertTrue(!travel.has("departure"))
+        val step = travel.getJSONArray("segments").getJSONObject(0)
+        assertTrue(step.getBoolean("covered") && !step.getBoolean("exposed"))
+        assertEquals(91.5, step.getDouble("duration_seconds"), 0.0)
+        assertEquals(127.01, step.getJSONArray("path").getJSONObject(0).getDouble("lon"), 0.0)
+        assertEquals(departure.toString(), JSONObject(server.requests[1].body).getString("departure"))
+    }
+
+    @Test
     fun placeSuggestionsComeFromTheServer() = runBlocking {
         server.respond(200, """{"places": [{"name": "서울역", "address": "서울 용산구 한강대로 405", "point": {"lat": 37.5547, "lon": 126.9707}}]}""")
         val places = repository().suggestPlaces("서울역")
@@ -63,7 +119,7 @@ class BackendRainRouteRepositoryTest {
         assertEquals(24, route.totalMinutes)
         assertEquals(8, route.rainMinutes)
         assertEquals(5.0, route.rainScore!!, 0.0)
-        assertEquals("기상청 레이더 자료를 재가공", route.rainSource)
+        assertEquals("KMA radar data, processed by RainRoute", route.rainSource)
 
         val sent = server.requests.single()
         assertEquals("POST /api/mad/routes HTTP/1.1", sent.line)
@@ -92,7 +148,7 @@ class BackendRainRouteRepositoryTest {
             repository("http://127.0.0.1:1").findRoutes(SearchRequest("집", "학교", null, RainAvoidance.MEDIUM))
             fail("expected an error")
         } catch (e: RainRouteException) {
-            assertEquals("경로 서버에 연결할 수 없습니다. 서버 실행 상태와 주소를 확인해 주세요.", e.message)
+            assertEquals("Could not connect to the route server. Check the address and that the server is running.", e.message)
         }
     }
 

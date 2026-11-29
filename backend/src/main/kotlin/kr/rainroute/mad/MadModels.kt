@@ -39,7 +39,9 @@ data class RouteSegment(
     // A walk under a roof or underground: no rain is counted on it.
     val covered: Boolean = false,
     // The heaviest rain on this step in mm/h. Null when unknown, 0 when dry.
-    val peakRainRate: Double? = null
+    val peakRainRate: Double? = null,
+    val exposed: Boolean? = null,
+    val durationSeconds: Double? = null,
 )
 
 data class Route(
@@ -60,9 +62,13 @@ data class Route(
     val rainScore: Double? = null,
     val radarReplayAt: Instant? = null,
     val rainSource: String? = null,
+    val rainTimeline: List<RainMoment> = emptyList(),
+    val radarDepartureAt: Instant? = null,
     // Calibrated chance of encountering rain outdoors at least once during the trip.
     val rainProbability: Double? = null,
 )
+
+data class RainMoment(val minute: Double, val rate: Double, val radarX: Double?, val radarY: Double?)
 
 data class SearchRequest(
     @field:NotBlank @field:Size(max = 100) val origin: String,

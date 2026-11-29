@@ -1,5 +1,7 @@
 package com.example.rainroute.data
 
+import java.time.LocalDateTime
+
 // Data operations used by the screens.
 interface RainRouteRepository {
     // Accounts. Returns true on success.
@@ -13,6 +15,8 @@ interface RainRouteRepository {
 
     // Routes ranked for the user, best first.
     suspend fun findRoutes(request: SearchRequest): List<Route>
+    suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime? = null): TimingResult
+    suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime? = null, elapsedMinutes: Double = 0.0): Exposure
 
     // Per-account preferences.
     suspend fun getPreferences(username: String): Preferences

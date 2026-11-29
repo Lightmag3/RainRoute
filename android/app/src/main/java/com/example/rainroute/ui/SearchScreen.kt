@@ -12,12 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,12 +35,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.R
 import com.example.rainroute.data.PlaceSuggestion
 import com.example.rainroute.data.rain.Point
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // What is filled in on the route search screen.
 data class SearchForm(
@@ -54,7 +57,7 @@ data class SearchForm(
     val departure: LocalDateTime? = null
 )
 
-// "길찾기" at the top: where from, where to, and when. It works without an account.
+// "Find a route" at the top: where from, where to, and when. It works without an account.
 @Composable
 fun SearchScreen(
     // The form is kept by the caller, so what was typed is not lost while
@@ -70,10 +73,13 @@ fun SearchScreen(
         modifier = modifier
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        Text("Where are you going?", style = MaterialTheme.typography.titleLarge)
+
         PlaceField(
-            label = "출발지",
+            label = "From",
+            imeAction = ImeAction.Next,
             text = form.origin,
             picked = form.originPoint != null,
             onTextChange = { onFormChange(form.copy(origin = it, originPoint = null)) },
@@ -81,7 +87,7 @@ fun SearchScreen(
             suggestPlaces = suggestPlaces
         )
         PlaceField(
-            label = "도착지",
+            label = "To",
             text = form.destination,
             picked = form.destinationPoint != null,
             onTextChange = { onFormChange(form.copy(destination = it, destinationPoint = null)) },
@@ -94,13 +100,11 @@ fun SearchScreen(
             onChange = { onFormChange(form.copy(departure = it)) }
         )
 
-        Button(
+        PrimaryButton(
+            text = "Find routes",
             onClick = onSearch,
-            enabled = form.origin.isNotBlank() && form.destination.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("경로 찾기")
-        }
+            enabled = form.origin.isNotBlank() && form.destination.isNotBlank()
+        )
     }
 }
 
@@ -109,6 +113,7 @@ fun SearchScreen(
 @Composable
 private fun PlaceField(
     label: String,
+    imeAction: ImeAction = ImeAction.Done,
     text: String,
     // True when the text is a place that was picked from the list.
     picked: Boolean,
@@ -132,10 +137,13 @@ private fun PlaceField(
     }
 
     OutlinedTextField(
-        value = text,
+        value = if (picked && !focused) remember(text) { PlaceLabels.name(text) } else text,
         onValueChange = onTextChange,
         label = { Text(label) },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+        shape = RoundedCornerShape(14.dp),
+        colors = fieldColors(),
         modifier = Modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
@@ -143,14 +151,15 @@ private fun PlaceField(
 
     if (suggestions.isNotEmpty()) {
         Surface(
-            shape = RoundedCornerShape(8.dp),
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column {
+            Column(modifier = Modifier.padding(6.dp)) {
                 for (place in suggestions) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -159,16 +168,34 @@ private fun PlaceField(
                                 // closes and the next tap puts the cursor where it lands.
                                 focusManager.clearFocus()
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(place.name)
-                        // An address on its own has nothing to add under it.
-                        if (place.address.isNotBlank() && place.address != place.name) {
-                            Text(
-                                place.address,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painterResource(R.drawable.ic_directions),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Column {
+                            Text(remember(place.name) { PlaceLabels.name(place.name) }, style = MaterialTheme.typography.titleSmall)
+                            // An address on its own has nothing to add under it.
+                            if (place.address.isNotBlank() && place.address != place.name) {
+                                Text(
+                                    remember(place.address) { PlaceLabels.bilingual(place.address) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -176,6 +203,16 @@ private fun PlaceField(
         }
     }
 }
+
+// White text fields with a soft border that turns navy while typing.
+@Composable
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline
+)
 
 // When to leave: a day, an hour and a minute, each with an arrow on both sides, and a
 // button to go back to "now". Times in the past cannot be chosen.
@@ -200,79 +237,93 @@ private fun DepartureTimePicker(
     val minutesBack = if (shown.minute % 5 == 0) 5L else (shown.minute % 5).toLong()
     val minutesForward = 5L - shown.minute % 5
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    RouteCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // The time the arrows show, also while it is simply "now".
-            Text(departureLabel(shown), modifier = Modifier.weight(1f))
+            Text(
+                tripDeparture(shown),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f)
+            )
             TextButton(onClick = { onChange(null) }, enabled = chosen != null) {
-                Text("지금 출발")
+                Text("Leave now")
             }
         }
-        Surface(
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Stepper(
-                    text = dayLabel(shown.toLocalDate(), now.toLocalDate(), short = true),
-                    name = "날짜",
-                    // There is no day before today.
-                    canGoBack = shown.toLocalDate().isAfter(now.toLocalDate()),
-                    onBack = { goTo(shown.minusDays(1)) },
-                    canGoForward = !shown.plusDays(1).isAfter(latest),
-                    onForward = { goTo(shown.plusDays(1)) }
-                )
-                Stepper(
-                    text = "${shown.hour}시",
-                    name = "시간",
-                    canGoBack = shown.isAfter(now),
-                    onBack = { goTo(shown.minusHours(1)) },
-                    canGoForward = !shown.plusHours(1).isAfter(latest),
-                    onForward = { goTo(shown.plusHours(1)) }
-                )
-                Stepper(
-                    text = "${shown.minute}분",
-                    name = "분",
-                    canGoBack = shown.isAfter(now),
-                    onBack = { goTo(shown.minusMinutes(minutesBack)) },
-                    canGoForward = !shown.plusMinutes(minutesForward).isAfter(latest),
-                    onForward = { goTo(shown.plusMinutes(minutesForward)) }
-                )
-            }
+            Stepper(
+                text = if (shown.toLocalDate() == now.toLocalDate()) "Today" else shown.format(SHORT_DAY),
+                name = "day",
+                // There is no day before today.
+                canGoBack = shown.toLocalDate().isAfter(now.toLocalDate()),
+                onBack = { goTo(shown.minusDays(1)) },
+                canGoForward = !shown.plusDays(1).isAfter(latest),
+                onForward = { goTo(shown.plusDays(1)) }
+            )
+            Stepper(
+                text = shown.format(HOUR),
+                name = "hour",
+                canGoBack = shown.isAfter(now),
+                onBack = { goTo(shown.minusHours(1)) },
+                canGoForward = !shown.plusHours(1).isAfter(latest),
+                onForward = { goTo(shown.plusHours(1)) }
+            )
+            Stepper(
+                text = ":%02d".format(Locale.US, shown.minute),
+                name = "minute",
+                canGoBack = shown.isAfter(now),
+                onBack = { goTo(shown.minusMinutes(minutesBack)) },
+                canGoForward = !shown.plusMinutes(minutesForward).isAfter(latest),
+                onForward = { goTo(shown.plusMinutes(minutesForward)) }
+            )
         }
+        Text(
+            "5-minute steps · up to 6 days ahead",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
+
+private val HOUR = DateTimeFormatter.ofPattern("h a", Locale.US)
+private val SHORT_DAY = DateTimeFormatter.ofPattern("EEE d", Locale.US)
 
 // One part of the time picker: ‹ value ›
 @Composable
 private fun RowScope.Stepper(
     text: String,
-    // Used by screen readers: "날짜 앞당기기", "날짜 늦추기" and so on.
+    // Used by screen readers: "Earlier day", "Later day" and so on.
     name: String,
     canGoBack: Boolean,
     onBack: () -> Unit,
     canGoForward: Boolean,
     onForward: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.weight(1f)
     ) {
-        StepperArrow(R.drawable.ic_chevron_left, "$name 앞당기기", canGoBack, onBack)
-        // On one line; if it ever does not fit, the "…" shows that something is missing.
-        Text(
-            text,
-            modifier = Modifier.weight(1f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-        StepperArrow(R.drawable.ic_chevron_right, "$name 늦추기", canGoForward, onForward)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepperArrow(R.drawable.ic_chevron_left, "Earlier $name", canGoBack, onBack)
+            // On one line; if it ever does not fit, the "…" shows that something is missing.
+            Text(
+                text,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            StepperArrow(R.drawable.ic_chevron_right, "Later $name", canGoForward, onForward)
+        }
     }
 }
 
@@ -280,7 +331,7 @@ private fun RowScope.Stepper(
 private fun StepperArrow(icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(width = 24.dp, height = 44.dp)
+            .size(width = 28.dp, height = 44.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -288,7 +339,7 @@ private fun StepperArrow(icon: Int, description: String, enabled: Boolean, onCli
             painterResource(icon),
             contentDescription = description,
             // An arrow that cannot be used is shown faded.
-            tint = LocalContentColor.current.copy(alpha = if (enabled) 1f else 0.3f)
+            tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.3f)
         )
     }
 }

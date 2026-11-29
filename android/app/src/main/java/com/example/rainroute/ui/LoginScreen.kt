@@ -1,27 +1,35 @@
 package com.example.rainroute.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.rainroute.R
 
 // Opened from the profile, the saved routes or when saving a route. Never required: Back leaves it.
 @Composable
@@ -31,6 +39,7 @@ fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onRegister: (String, String) -> Unit,
     onBack: () -> Unit,
+    showDemoHint: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var username by remember { mutableStateOf("") }
@@ -41,27 +50,53 @@ fun LoginScreen(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ScreenHeader("로그인", onBack)
-        Text("계정은 없어도 됩니다. 로그인하면 경로를 저장하고 설정을 계정에 보관할 수 있습니다.")
+        ScreenHeader(null, onBack)
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .size(56.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painterResource(R.drawable.ic_umbrella),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        }
+        Text("Log in", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "You don't need an account. Log in to save routes and keep your settings in your account.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         OutlinedTextField(
             value = username,
             onValueChange = { username = it },
-            label = { Text("아이디") },
+            label = { Text("ID") },
             singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors(),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("비밀번호") },
+            label = { Text("Password") },
             visualTransformation = PasswordVisualTransformation(),
             // A password field for the keyboard too, so it does not learn or suggest passwords.
             singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            colors = fieldColors(),
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Password,
                 autoCorrectEnabled = false,
@@ -71,22 +106,30 @@ fun LoginScreen(
         )
 
         if (errorMessage != null) {
-            Text(errorMessage)
+            Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { onLogin(username, password) },
-                enabled = canSubmit
-            ) {
-                Text("로그인")
-            }
-            OutlinedButton(
-                onClick = { onRegister(username, password) },
-                enabled = canSubmit
-            ) {
-                Text("회원가입")
-            }
+        PrimaryButton(
+            text = "Log in",
+            onClick = { onLogin(username, password) },
+            enabled = canSubmit
+        )
+        OutlinedButton(
+            onClick = { onRegister(username, password) },
+            enabled = canSubmit,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            Text("Sign up", style = MaterialTheme.typography.labelLarge)
         }
+
+        Text(
+            "Your account stays on this phone. Passwords are saved only as a one-way hash.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (showDemoHint) Text("Demo account (sample data only): demo / 1234", style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -1,5 +1,6 @@
 package com.example.rainroute.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,34 +49,66 @@ fun TopBar(
             onClick = { onSelect(TopItem.ROUTES) },
             shape = RoundedCornerShape(26.dp),
             color = buttonColor(selected == TopItem.ROUTES),
-            shadowElevation = 4.dp,
+            border = buttonBorder(selected == TopItem.ROUTES),
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .weight(1f)
                 .height(52.dp)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_directions),
+                    painterResource(R.drawable.ic_search),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
-                Text("길찾기")
+                Text(
+                    "Find a route",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (selected == TopItem.ROUTES) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        RoundButton("저장", selected == TopItem.SAVED, onClick = { onSelect(TopItem.SAVED) }) {
-            Icon(painterResource(R.drawable.ic_star), contentDescription = null)
+        RoundButton("Saved routes", selected == TopItem.SAVED, onClick = { onSelect(TopItem.SAVED) }) {
+            Icon(
+                painterResource(R.drawable.ic_star),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
         }
-        RoundButton("프로필", selected == TopItem.PROFILE, onClick = { onSelect(TopItem.PROFILE) }) {
-            if (username.isEmpty()) {
-                Icon(painterResource(R.drawable.ic_person), contentDescription = null)
-            } else {
-                // Logged in: the first letter of the name, like a profile picture.
-                Text(username.take(1).uppercase(), color = MaterialTheme.colorScheme.primary)
+        if (username.isEmpty()) {
+            RoundButton("Profile", selected == TopItem.PROFILE, onClick = { onSelect(TopItem.PROFILE) }) {
+                Icon(
+                    painterResource(R.drawable.ic_person),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        } else {
+            // Logged in: the first letter of the name on navy, like a profile picture.
+            Surface(
+                selected = selected == TopItem.PROFILE,
+                onClick = { onSelect(TopItem.PROFILE) },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .size(52.dp)
+                    .semantics { contentDescription = "Profile" }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        username.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
             }
         }
     }
@@ -94,7 +127,8 @@ private fun RoundButton(
         onClick = onClick,
         shape = CircleShape,
         color = buttonColor(selected),
-        shadowElevation = 4.dp,
+        border = buttonBorder(selected),
+        shadowElevation = 6.dp,
         modifier = Modifier
             .size(52.dp)
             .semantics { contentDescription = name }
@@ -107,9 +141,13 @@ private fun RoundButton(
 
 @Composable
 private fun buttonColor(selected: Boolean) =
-    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+    if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
 
-// The strip at the bottom edge of the panel that folds it away, so the whole map shows.
+@Composable
+private fun buttonBorder(selected: Boolean): BorderStroke? =
+    if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
+
+// The handle at the bottom edge of the panel that folds it away, so the whole map shows.
 @Composable
 fun PanelHandle(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
@@ -119,6 +157,10 @@ fun PanelHandle(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(painterResource(R.drawable.ic_expand_less), contentDescription = "패널 접기")
+        Icon(
+            painterResource(R.drawable.ic_expand_less),
+            contentDescription = "Hide panel",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
