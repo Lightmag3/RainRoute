@@ -4,10 +4,24 @@ import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.rain.Point
 import com.example.rainroute.ui.PlaceLabels
+import com.example.rainroute.data.Route
+import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SegmentType
+import com.example.rainroute.ui.tripName
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PlaceLabelsTest {
+    @Test fun genericRouteNamesUseTheActualServicesAndStopsWhenRecognized() {
+        val subway = RouteSegment(SegmentType.SUBWAY, "4호선 (서울역 > 사당)", 17, 0)
+        val bus = RouteSegment(SegmentType.BUS, "간선 152 (A > B)", 12, 0)
+        val route = Route("transfer", "Subway → Bus", 33, 2, 1500, 1, listOf(subway, bus))
+        val request = SearchRequest("A", "B", null, RainAvoidance.MEDIUM)
+        assertEquals("Line 4 → Bus 152", tripName(route))
+        assertEquals("Seoul Station → Sadang", PlaceLabels.stepGuidance(subway, request))
+        assertEquals("Line 4 → Bus", tripName(route.copy(segments = listOf(subway, bus.copy(description = "Board at Exit 2")))))
+        assertEquals("Building shortcut", tripName(route.copy(name = "Building shortcut")))
+    }
     @Test fun usesOfficialNamesAndQualifiersRatherThanSoundingOutStations() {
         assertEquals("Hongik Univ. Station (Line 2)", PlaceLabels.name("홍대입구역 2호선"))
         assertEquals("Express Bus Terminal Station (Line 3), Exit 2", PlaceLabels.name("고속터미널역 3호선 2번 출구"))

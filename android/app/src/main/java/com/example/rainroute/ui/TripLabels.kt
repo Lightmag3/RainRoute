@@ -37,18 +37,26 @@ internal fun estimatedArrival(departure: LocalDateTime, minutes: Int): String {
     return "Est. arrival ${arrival.format(tripClock)}$day"
 }
 
-internal fun tripName(route: Route) = route.name.split(" → ").joinToString(" → ") {
-    when (it) {
-        "걸어서 이동" -> "Walk all the way"
-        "대중교통" -> "Public transit"
-        "버스" -> "Bus"
-        "지하철" -> "Subway"
-        "건물 통과 지름길" -> "Building shortcut"
-        "도보 후 7016번 버스" -> "Walk + Bus 7016"
-        "7016번 버스 후 도보" -> "Bus 7016 + walk"
-        "9호선 + 지하 통로" -> "Line 9 → Line 2"
-        else -> PlaceLabels.name(it)
-    }
+internal fun tripName(route: Route): String {
+    val parts = route.name.split(" → ")
+    val rides = route.segments.filter { it.type == SegmentType.BUS || it.type == SegmentType.SUBWAY }
+    return parts.mapIndexed { i, part ->
+        when (part) {
+            "걸어서 이동" -> "Walk all the way"
+            "대중교통" -> "Public transit"
+            "Bus", "버스", "Subway", "지하철" -> {
+                val bus = part == "Bus" || part == "버스"
+                val mode = if (bus) SegmentType.BUS else SegmentType.SUBWAY
+                rides.getOrNull(i)?.takeIf { rides.size == parts.size && it.type == mode }?.let(PlaceLabels::service)
+                    ?: if (bus) "Bus" else "Subway"
+            }
+            "건물 통과 지름길" -> "Building shortcut"
+            "도보 후 7016번 버스" -> "Walk + Bus 7016"
+            "7016번 버스 후 도보" -> "Bus 7016 + walk"
+            "9호선 + 지하 통로" -> "Line 9 → Line 2"
+            else -> PlaceLabels.name(part)
+        }
+    }.joinToString(" → ")
 }
 
 internal fun stepName(segment: RouteSegment) = when {
@@ -57,8 +65,8 @@ internal fun stepName(segment: RouteSegment) = when {
         SegmentType.WALK -> "Walk"
         SegmentType.INDOOR_WALK -> "Indoor walk"
         SegmentType.WAIT -> "Wait"
-        SegmentType.BUS -> "Bus"
-        SegmentType.SUBWAY -> "Subway"
+        SegmentType.BUS -> PlaceLabels.service(segment) ?: "Bus"
+        SegmentType.SUBWAY -> PlaceLabels.service(segment) ?: "Subway"
     }
 }
 
@@ -96,6 +104,23 @@ internal fun durationLabel(minutes: Int): String = when {
     minutes < 60 -> "$minutes min"
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "${minutes / 60} h ${minutes % 60} min"
+}
+
+internal fun routeTradeoff(route: Route, first: Route): String {
+    val duration = route.totalMinutes - first.totalMinutes
+    val rain = route.rainMinutes?.let { wet -> first.rainMinutes?.let { wet - it } }
+    val timePart = when {
+        duration == 0 -> "Same duration"
+        duration < 0 -> "${-duration} min faster"
+        else -> "$duration min longer"
+    }
+    val rainPart = when {
+        rain == null -> null
+        rain == 0 -> "same time in rain"
+        rain < 0 -> "${-rain} min less in rain"
+        else -> "$rain min more in rain"
+    }
+    return listOfNotNull(timePart, rainPart).joinToString(" · ") + " vs. first route"
 }
 
 internal fun routeSummary(route: Route) =

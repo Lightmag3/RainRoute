@@ -34,6 +34,7 @@ import com.example.rainroute.R
 // Opened from the profile, the saved routes or when saving a route. Never required: Back leaves it.
 @Composable
 fun LoginScreen(
+    reason: String,
     errorMessage: String?,
     isLoading: Boolean,
     onLogin: (String, String) -> Unit,
@@ -71,9 +72,10 @@ fun LoginScreen(
                 )
             }
         }
-        Text("Log in", style = MaterialTheme.typography.headlineSmall)
+        StageLabel("RAINROUTE  /  ACCOUNT")
+        Text(reason, style = MaterialTheme.typography.headlineMedium)
         Text(
-            "You don't need an account. Log in to save routes and keep your settings in your account.",
+            "Keep routes and rain preferences on this phone. You can always plan a trip without an account.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -110,7 +112,7 @@ fun LoginScreen(
         }
 
         PrimaryButton(
-            text = "Log in",
+            text = if (isLoading) "Please wait…" else "Log in",
             onClick = { onLogin(username, password) },
             enabled = canSubmit
         )

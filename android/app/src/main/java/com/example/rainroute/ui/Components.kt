@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -182,7 +183,8 @@ fun JourneyBar(route: Route, modifier: Modifier = Modifier) {
 
 // Five umbrellas, filled for how much rain the route gets (see umbrellaCount).
 @Composable
-fun UmbrellaMeter(route: Route, modifier: Modifier = Modifier) {
+fun UmbrellaMeter(route: Route, modifier: Modifier = Modifier, activeColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveColor: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     val filled = umbrellaCount(route)
     if (filled == null) return // The card shows the explicit unknown label instead of a dry meter.
     val description = "Rain exposure: $filled of 5 umbrellas"
@@ -195,7 +197,7 @@ fun UmbrellaMeter(route: Route, modifier: Modifier = Modifier) {
             Icon(
                 painterResource(if (on) R.drawable.ic_umbrella else R.drawable.ic_umbrella_outline),
                 contentDescription = null,
-                tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                tint = if (on) activeColor else inactiveColor,
                 modifier = Modifier.size(17.dp)
             )
         }

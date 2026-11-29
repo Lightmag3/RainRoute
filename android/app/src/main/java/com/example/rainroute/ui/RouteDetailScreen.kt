@@ -14,13 +14,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,17 +37,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.Route
+import com.example.rainroute.R
+import com.example.rainroute.data.Exposure
+import com.example.rainroute.data.rain.RainRouteException
 import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.distance
-import com.example.rainroute.ui.theme.BigNumber
 import java.time.format.DateTimeFormatter
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
@@ -51,65 +63,70 @@ fun RouteDetailScreen(
     route: Route,
     request: SearchRequest,
     departure: LocalDateTime?,
-    // False for a guest: saved routes belong to an account.
-    canSave: Boolean,
-    onSave: (String) -> Unit,
-    onLogin: () -> Unit,
-    onBack: () -> Unit,
+    saved: Boolean,
+    onSave: () -> Unit,
     repository: RainRouteRepository,
     travelStarted: Long?,
-    onTravelStart: (Long?) -> Unit,
+    otherTripActive: Boolean,
+    onStart: () -> Unit,
+    onEnd: () -> Unit,
     arrival: LocalDateTime?,
     modifier: Modifier = Modifier
 ) {
-    var saveName by rememberSaveable(route.id) { mutableStateOf(tripName(route)) }
-    // The time spent under a roof, which the rain count leaves out.
+    val list = rememberLazyListState()
+    var showLegend by rememberSaveable(route.id) { mutableStateOf(false) }
+    var refresh by remember(route, travelStarted) { mutableIntStateOf(0) }
+    var check by remember(route, travelStarted, refresh) { mutableStateOf<Exposure?>(null) }
+    var checkError by remember(route, travelStarted, refresh) { mutableStateOf<String?>(null) }
+    LaunchedEffect(route, travelStarted, refresh) {
+        if (travelStarted != null) {
+            list.scrollToItem(0)
+            val elapsed = (android.os.SystemClock.elapsedRealtime() - travelStarted).coerceAtLeast(0L) / 60000.0
+            try { check = repository.exposure(route.segments, elapsedMinutes = elapsed) }
+            catch (e: RainRouteException) { checkError = e.message ?: "Could not recheck rain." }
+        }
+    }
     val coveredMinutes = route.segments.filter { it.covered }.sumOf { it.minutes }
 
     Column(modifier = modifier) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackButton(onBack)
             Column(Modifier.weight(1f)) {
-                Text(durationLabel(route.totalMinutes), style = BigNumber)
+                Text("To ${PlaceLabels.stop(request.destination, request.destinationPoint)}", style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val times = departure?.let {
                     "${it.format(tripClock)} → ${(arrival ?: it.plusMinutes(route.totalMinutes.toLong())).format(tripClock)}"
                 }
                 Text(listOfNotNull(times, tripFacts(route)).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Text(durationLabel(route.totalMinutes), style = MaterialTheme.typography.headlineSmall)
         }
-        LazyColumn(
+        LazyColumn(modifier = Modifier.weight(1f), state = list,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (travelStarted != null) item { TravelStatus(travelStarted, route.totalMinutes, check, checkError) }
+            if (otherTripActive) item { Text("Another trip is in progress. Resume it to recheck rain or end it.",
+                style = MaterialTheme.typography.bodyMedium) }
             item { JourneyBar(route) }
             forecastFacts(route).takeIf(String::isNotBlank)?.let { facts ->
                 item { Text(facts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            item { TipCard(rainTip(route)) }
-            if (coveredMinutes > 0) {
-                item {
-                    Text(
-                        "Covered for ${durationLabel(coveredMinutes)} (no rain during this time)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+            if (travelStarted == null) item { TipCard(listOfNotNull(rainTip(route), route.note).joinToString("\n")) }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Journey steps", style = MaterialTheme.typography.titleMedium)
+                        if (coveredMinutes > 0) Text("${durationLabel(coveredMinutes)} under cover",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (route.segments.any { it.path.isNotEmpty() }) TextButton(onClick = { showLegend = !showLegend }) {
+                        Text(if (showLegend) "Hide map key" else "Map key")
+                    }
                 }
+                if (showLegend) MapLegend()
             }
-            if (route.note != null) {
-                item {
-                    Text(
-                        route.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            if (route.segments.any { it.path.isNotEmpty() }) {
-                item { MapLegend() }
-            }
-
             item {
                 RouteCard {
                     route.segments.forEachIndexed { index, segment ->
@@ -119,7 +136,6 @@ fun RouteDetailScreen(
             }
 
             if (route.rainMinutes != null && route.rainTimeline.isNotEmpty()) item { RouteRainGraph(route) }
-            item { TravelRain(route, travelStarted, onTravelStart, repository) }
             val rainSource = route.rainSource
             if (rainSource != null) {
                 item { RainCredit(rainSource) }
@@ -135,38 +151,38 @@ fun RouteDetailScreen(
                 }
             }
 
-            item {
-                if (canSave) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = saveName,
-                            onValueChange = { saveName = it },
-                            label = { Text("Name for this route") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = fieldColors(),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        PrimaryButton(
-                            text = "Save route",
-                            onClick = { onSave(saveName.trim()) },
-                            enabled = saveName.isNotBlank()
-                        )
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onLogin,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        Text("Log in to save this route", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val shape = RoundedCornerShape(14.dp)
+            OutlinedButton(onClick = if (travelStarted == null) onSave else onEnd, enabled = travelStarted != null || !saved,
+                shape = shape, modifier = Modifier.weight(1f), contentPadding = PaddingValues(12.dp)) {
+                if (travelStarted == null) Icon(painterResource(R.drawable.ic_star), null, Modifier.size(16.dp))
+                Text(if (travelStarted != null) "End trip" else if (saved) "Route saved" else "Save route", Modifier.padding(start = 4.dp))
+            }
+            Button(onClick = { if (travelStarted == null) onStart() else refresh++ },
+                enabled = if (travelStarted == null) otherTripActive || route.segments.isNotEmpty() else check != null || checkError != null,
+                shape = shape, modifier = Modifier.weight(1.25f), contentPadding = PaddingValues(12.dp)) {
+                Text(if (travelStarted != null) "Recheck rain" else if (otherTripActive) "Resume current trip" else "Start trip")
             }
         }
     }
+}
+
+@Composable
+internal fun SaveTripDialog(initialName: String, saving: Boolean, error: String?, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Save this trip") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Give it a name to find it in Saved.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, enabled = !saving,
+                colors = fieldColors(), shape = RoundedCornerShape(14.dp), label = { Text("Name for this route") })
+            if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }, confirmButton = { Button(onClick = { onConfirm(name.trim()) }, enabled = !saving && name.isNotBlank()) {
+        Text(if (saving) "Saving…" else "Save")
+    } }, dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") } })
 }
 
 // One step: a dot in the step's colour and a line down to the next step, then what to do.
@@ -212,7 +228,7 @@ private fun StepRow(segment: RouteSegment, request: SearchRequest, last: Boolean
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
-                remember(segment.description, request) { PlaceLabels.guidance(segment.description, request) },
+                remember(segment, request) { PlaceLabels.stepGuidance(segment, request) },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -242,7 +258,7 @@ private fun StepRow(segment: RouteSegment, request: SearchRequest, last: Boolean
 // The note in the tinted card: what the rain on this route means for the traveller.
 private fun rainTip(route: Route): String {
     val minutes = route.rainMinutes ?: return NO_RAIN_INFO
-    if (minutes == 0) return "No rain on this route. Keep your umbrella closed."
+    if (minutes == 0) return "No rain expected on this route. Keep your umbrella closed."
     val heavy = rainKind(route.peakRainRate)
     return "You'll be out in the rain for ${durationLabel(minutes)} ($heavy). " +
         "Keep your umbrella open on the steps marked in navy."

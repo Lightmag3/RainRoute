@@ -1,6 +1,5 @@
 package com.example.rainroute.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,6 +20,8 @@ import com.example.rainroute.data.*
 import com.example.rainroute.R
 import com.example.rainroute.data.rain.RainRouteException
 import java.time.LocalDateTime
+import android.os.SystemClock
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepository, arriveBy: LocalDateTime?,
@@ -119,43 +120,34 @@ internal fun RouteRainGraph(route: Route) {
 }
 
 @Composable
-internal fun TravelRain(route: Route, started: Long?, onStart: (Long?) -> Unit, repository: RainRouteRepository) {
-    var refresh by remember { mutableIntStateOf(0) }
-    var result by remember(route, started, refresh) { mutableStateOf<Exposure?>(null) }
-    var error by remember(route, started, refresh) { mutableStateOf<String?>(null) }
-    LaunchedEffect(route, started, refresh) {
-        if (started != null) {
-            val elapsed = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0L) / 60000.0
-            try { result = repository.exposure(route.segments, elapsedMinutes = elapsed) }
-            catch (failure: RainRouteException) { error = failure.message }
+internal fun TravelStatus(started: Long, duration: Int, estimate: Exposure?, error: String?) {
+    val elapsed by produceState(initialValue = 0L, started) {
+        while (true) {
+            val ms = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
+            value = ms / 60_000
+            delay(60_000 - ms % 60_000)
         }
     }
-    RouteCard {
-        Text("Rain during travel", style = MaterialTheme.typography.titleSmall)
-        if (started == null) {
-            Text("Start when you leave to check rain on the remaining steps.")
-            OutlinedButton(onClick = { onStart(SystemClock.elapsedRealtime()) }, enabled = route.segments.isNotEmpty()) {
-                Text("Start trip")
-            }
-        } else {
-            val estimate = result
-            when {
-                estimate != null -> {
-                    Text(exposureLabel(estimate.rainMinutes))
-                    estimate.note?.let { Text(it) }
-                    estimate.observedAt?.let { Text("Radar: ${radarTimeLabel(it)} KST") }
-                    estimate.sections.firstOrNull { (it.rainMinutes ?: 0.0) > 0 }?.let {
-                        Text("Next wet step: ${it.segmentIndex + 1}, in ${kotlin.math.ceil(it.startsInMinutes).toInt()} min")
-                    }
-                    estimate.rainSource?.let { RainCredit(it) }
+    RouteCard(highlighted = true) {
+        StageLabel("ON THE WAY")
+        Text("$elapsed min elapsed · ${durationLabel(duration)} planned", style = MaterialTheme.typography.titleMedium)
+        if (duration > 0) LinearProgressIndicator(progress = { (elapsed.toFloat() / duration).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth())
+        Text("Rain on your remaining steps", style = MaterialTheme.typography.labelLarge)
+        when {
+            estimate != null -> {
+                Text(exposureLabel(estimate.rainMinutes), style = MaterialTheme.typography.titleLarge)
+                estimate.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                estimate.sections.firstOrNull { (it.rainMinutes ?: 0.0) > 0 }?.let {
+                    Text("Next wet step: ${it.segmentIndex + 1}, in ${kotlin.math.ceil(it.startsInMinutes).toInt()} min")
                 }
-                error != null -> Text(error!!, color = MaterialTheme.colorScheme.error)
-                else -> Text("Checking remaining steps…")
+                estimate.observedAt?.let { Text("Radar: ${radarTimeLabel(it)} KST", style = MaterialTheme.typography.bodySmall) }
+                estimate.rainSource?.let { RainCredit(it) }
             }
-            Row {
-                TextButton(onClick = { refresh++ }, enabled = result != null || error != null) { Text("Recheck rain") }
-                TextButton(onClick = { onStart(null) }) { Text("End trip") }
-            }
+            error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+            else -> Text("Checking remaining steps…")
         }
+        Text("Based on time since you started, not GPS.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

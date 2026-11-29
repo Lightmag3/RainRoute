@@ -14,9 +14,17 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.rainroute.data.Route
+import com.example.rainroute.data.SearchRequest
+import com.example.rainroute.ui.PlaceLabels
 import com.example.rainroute.data.rain.Point
 import com.example.rainroute.ui.segmentColor
 import kotlin.math.cos
@@ -25,10 +33,15 @@ import kotlin.math.min
 // No map tiles are available here. The background is illustrative; only the route
 // line comes from geographic data. Keep that distinction visible on the sketch.
 @Composable
-internal fun MapSketch(route: Route?, problem: String, coveredTop: Dp, retry: (() -> Unit)?) {
+internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, coveredTop: Dp, retry: (() -> Unit)?) {
     val path = remember(route) { route?.segments.orEmpty().flatMap { it.path } }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val street = if (dark) Color(0xFF344359) else Color.White
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurface)
+    val labelBackground = MaterialTheme.colorScheme.surfaceContainerLowest
+    val names = remember(request) { request?.let { listOf(PlaceLabels.stop(it.origin, it.originPoint),
+        PlaceLabels.stop(it.destination, it.destinationPoint)) } }
     var info by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
@@ -70,15 +83,26 @@ internal fun MapSketch(route: Route?, problem: String, coveredTop: Dp, retry: ((
                     drawPath(line, Color.White, style = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(line, segmentColor(step), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
-                listOf(path.first() to Color(0xFF529568), path.last() to Color(0xFFC35F65)).forEach { (p, color) ->
-                    drawCircle(Color.White, 8.dp.toPx(), position(p)); drawCircle(color, 5.5.dp.toPx(), position(p))
+                listOf(path.first() to Color(0xFF529568), path.last() to Color(0xFFC35F65)).forEachIndexed { index, (p, color) ->
+                    val pin = position(p)
+                    drawCircle(Color.White, 8.dp.toPx(), pin); drawCircle(color, 5.5.dp.toPx(), pin)
+                    names?.get(index)?.let { name ->
+                        val inset = 5.dp.toPx()
+                        val text = textMeasurer.measure(name, labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            constraints = Constraints(maxWidth = (w * .33f).toInt()))
+                        val tag = Size(text.size.width + inset * 2, text.size.height + inset)
+                        val x = if (index == 0) pin.x + 10.dp.toPx() else pin.x - 10.dp.toPx() - tag.width
+                        val at = Offset(x.coerceIn(inset, (w - tag.width - inset).coerceAtLeast(inset)), pin.y - tag.height / 2)
+                        drawRoundRect(labelBackground, at, tag, CornerRadius(inset))
+                        drawText(text, topLeft = at + Offset(inset, inset / 2))
+                    }
                 }
             }
         }
         Surface(onClick = { info = true }, modifier = Modifier.align(Alignment.BottomStart)
-            .padding(start = 10.dp, bottom = 16.dp),
+            .padding(start = 10.dp, bottom = 30.dp),
             shape = RoundedCornerShape(12.dp)) {
-            Text("Illustration · Map unavailable", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            Text("Schematic · Map unavailable", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 style = MaterialTheme.typography.labelSmall)
         }
     }

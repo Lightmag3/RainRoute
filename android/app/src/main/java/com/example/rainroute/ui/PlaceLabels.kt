@@ -2,6 +2,9 @@ package com.example.rainroute.ui
 
 import android.icu.text.Transliterator
 import com.example.rainroute.data.SearchRequest
+import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SegmentType
+import com.example.rainroute.data.rain.Point
 
 // Display only. The search form, repository and saved-route JSON keep Kakao's original strings.
 internal object PlaceLabels {
@@ -37,6 +40,8 @@ internal object PlaceLabels {
     private val stationPattern = """([가-힣A-Za-z0-9·.]+역)(?:\s*($line)|\s*\(($line)\))?(?:\s*(\d+)번\s*출구)?"""
     private val station = Regex(stationPattern)
     private val transitLine = Regex(line)
+    private val busNumber = Regex("""(?:(?:간선|지선|광역|순환|좌석|일반|Bus)\s+)?([A-Za-z]?\d+(?:-\d+)?)""")
+    private val subwayStops = Regex("""($line)\s*\(([^()>]+)\s*>\s*([^()>]+)\)""")
 
     private fun lineKey(raw: String) = raw.removeSuffix("호선").toIntOrNull()
         ?.let { it.toString().padStart(2, '0') + "호선" } ?: lineAliases.getOrDefault(raw, raw)
@@ -77,10 +82,32 @@ internal object PlaceLabels {
         return if (latin == raw) raw else "$latin ($raw)"
     }
 
-    fun journey(request: SearchRequest): String {
-        val from = if (request.originPoint == null) request.origin else name(request.origin)
-        val to = if (request.destinationPoint == null) request.destination else name(request.destination)
-        return "$from → $to"
+    fun stop(text: String, point: Point?): String = if (point == null) text else name(text)
+
+    fun journey(request: SearchRequest): String =
+        "${stop(request.origin, request.originPoint)} → ${stop(request.destination, request.destinationPoint)}"
+
+    // Kakao's ride guidance often starts with the service, e.g. "4호선 (서울역 > 사당)".
+    // Only use a recognized prefix; arbitrary provider guidance is not a service name.
+    fun service(segment: RouteSegment): String? {
+        val prefix = segment.description.substringBefore('(').trim()
+        return when (segment.type) {
+            SegmentType.SUBWAY -> prefix.takeIf(transitLine::matches)?.let { lineName(lineKey(it)) }
+            SegmentType.BUS -> busNumber.matchEntire(prefix)?.let { "Bus ${it.groupValues[1]}" }
+            else -> null
+        }
+    }
+
+    fun stepGuidance(segment: RouteSegment, request: SearchRequest): String {
+        if (segment.type == SegmentType.SUBWAY) subwayStops.matchEntire(segment.description.trim())?.let {
+            val key = lineKey(it.groupValues[1])
+            fun station(raw: String): String {
+                val stop = raw.trim()
+                return (stations[stop] ?: stations[stop.removeSuffix("역")])?.get(key) ?: bilingual(stop)
+            }
+            return "${station(it.groupValues[2])} → ${station(it.groupValues[3])}"
+        }
+        return guidance(segment.description, request)
     }
 
     // Match only identifiable place spans, not the provider's prose or a business whose

@@ -1,21 +1,23 @@
 package com.example.rainroute.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +27,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.rainroute.R
 import com.example.rainroute.data.SavedRoute
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -36,6 +41,9 @@ private val savedDate = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 fun SavedRoutesScreen(
     owner: String,
     savedRoutes: List<SavedRoute>,
+    loading: Boolean,
+    error: String?,
+    onReload: () -> Unit,
     onOpen: (SavedRoute) -> Unit,
     onRename: (SavedRoute, String) -> Unit,
     onDelete: (SavedRoute) -> Unit,
@@ -47,85 +55,74 @@ fun SavedRoutesScreen(
     var renaming by rememberSaveable { mutableStateOf<Int?>(null) }
     var configure by rememberSaveable { mutableStateOf<Int?>(null) }
     var newName by rememberSaveable { mutableStateOf("") }
+    var menu by rememberSaveable { mutableStateOf<Int?>(null) }
+    var deleting by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(
         modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ScreenHeader("Saved routes", onBack)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BackButton(onBack)
+            Column(Modifier.weight(1f)) {
+                StageLabel("YOUR LIBRARY")
+                Text("Saved routes", style = MaterialTheme.typography.headlineSmall)
+            }
+            Text("${savedRoutes.size} ${if (savedRoutes.size == 1) "trip" else "trips"}", style = MaterialTheme.typography.labelMedium)
+        }
 
-        if (savedRoutes.isEmpty()) {
+        if (loading) LinearProgressIndicator()
+        if (error != null) {
+            Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = onReload) { Text("Reload library") }
+        }
+        if (savedRoutes.isEmpty() && !loading && error == null) {
             RouteCard {
-                Text("No saved routes yet.", style = MaterialTheme.typography.titleSmall)
+                Icon(painterResource(R.drawable.ic_star), null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+                Text("No saved routes yet.", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Open a route and tap \"Save route\" to keep it here.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Save an itinerary to open it again or set up a weekday commute.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                PrimaryButton("Find a route", onFindRoute)
             }
-            TextButton(onClick = onFindRoute) { Text("+ Find a new route") }
-        } else {
+        } else if (savedRoutes.isNotEmpty()) {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(bottom = 8.dp)
             ) {
                 items(savedRoutes, key = { it.id }) { saved ->
                     RouteCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(saved.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                saved.savedOn?.let { Text(it.format(savedDate), style = MaterialTheme.typography.labelSmall) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                StageLabel(saved.savedOn?.let { "SAVED  /  ${it.format(savedDate)}" } ?: "SAVED TRIP")
+                                Text(saved.name, style = MaterialTheme.typography.titleLarge)
                             }
-                            Text(
-                                PlaceLabels.journey(saved.request),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Box {
+                                IconButton(onClick = { menu = saved.id }) {
+                                    Icon(painterResource(R.drawable.ic_more), "Manage ${saved.name}")
+                                }
+                                DropdownMenu(expanded = menu == saved.id, onDismissRequest = { menu = null }) {
+                                    DropdownMenuItem(text = { Text("Rename") }, onClick = {
+                                        menu = null; renaming = saved.id; newName = saved.name
+                                    })
+                                    DropdownMenuItem(text = { Text("Commute alerts & widget") }, onClick = {
+                                        menu = null; configure = saved.id
+                                    }, enabled = saved.route.segments.isNotEmpty())
+                                    DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.colorScheme.error) }, onClick = {
+                                        menu = null; deleting = saved.id
+                                    })
+                                }
+                            }
                         }
-                        Text("${durationLabel(saved.route.totalMinutes)} · ${tripName(saved.route)} · ${routeSummary(saved.route)}",
-                            style = MaterialTheme.typography.bodySmall)
+                        Text(PlaceLabels.journey(saved.request), style = MaterialTheme.typography.bodyMedium)
                         JourneyBar(saved.route)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val shape = RoundedCornerShape(12.dp)
-                            val padding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
-                            Button(
-                                onClick = { onOpen(saved) },
-                                shape = shape,
-                                contentPadding = padding,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 44.dp)
-                            ) {
-                                Text("Open")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    renaming = saved.id
-                                    newName = saved.name
-                                },
-                                shape = shape,
-                                contentPadding = padding,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 44.dp)
-                            ) {
-                                Text("Rename")
-                            }
-                            OutlinedButton(
-                                onClick = { onDelete(saved) },
-                                shape = shape,
-                                contentPadding = padding,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 44.dp)
-                            ) {
-                                Text("Delete")
-                            }
-                        }
-                        TextButton(onClick = { configure = saved.id }, enabled = saved.route.segments.isNotEmpty()) {
-                            Text("Commute alerts & widget")
+                        Text("${tripName(saved.route)} · ${routeSummary(saved.route)}", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(durationLabel(saved.route.totalMinutes), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                            Button(onClick = { onOpen(saved) }, shape = RoundedCornerShape(12.dp)) { Text("Open itinerary") }
                         }
                     }
                 }
@@ -137,6 +134,13 @@ fun SavedRoutesScreen(
     }
 
     savedRoutes.find { it.id == configure }?.let { CommuteDialog(owner, it, onDismiss = { configure = null }) }
+    savedRoutes.find { it.id == deleting }?.let { saved ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete saved route?") },
+            text = { Text("“${saved.name}” will be removed from this phone, along with any commute alerts linked to it.") },
+            confirmButton = { TextButton(onClick = { deleting = null; onDelete(saved) }) {
+                Text("Delete route", color = MaterialTheme.colorScheme.error)
+            } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep route") } })
+    }
     val current = savedRoutes.find { it.id == renaming }
     if (current != null) {
         AlertDialog(

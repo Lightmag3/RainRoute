@@ -69,16 +69,6 @@ private val legend = listOf(
 )
 private val pixelColors = legend.map { it.second.toArgb() }.toIntArray()
 
-internal fun RadarPreview.weatherLabel(): String {
-    val weather = when {
-        cells.any { it in '1'..'3' } -> "Rain in the Seoul area"
-        cells.all { it == '4' } -> "No radar coverage"
-        else -> "No rain detected in observed areas"
-    }
-    val time = radarTimeLabel(validAt)
-    return "$weather · KMA ${if (replay) "replay" else "radar"} $time KST"
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RadarControl(
@@ -86,7 +76,6 @@ internal fun RadarControl(
     onReplayChange: (Boolean) -> Unit,
     load: suspend (Boolean, Int) -> RadarPreview,
     modifier: Modifier = Modifier,
-    onObservation: (RadarPreview?) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
     var requestedReplay by remember { mutableStateOf(replay) }
@@ -99,12 +88,12 @@ internal fun RadarControl(
     var observation by remember { mutableStateOf<RadarPreview?>(null) }
     LaunchedEffect(requestedReplay, leadMinutes, refresh) {
         preview = null
-        if (leadMinutes == 0) { observation = null; onObservation(null) }
+        if (leadMinutes == 0) observation = null
         error = null
         try {
             val frame = load(requestedReplay, leadMinutes)
             preview = frame
-            if (leadMinutes == 0) { observation = frame; onObservation(frame) }
+            if (leadMinutes == 0) observation = frame
             replayAvailable = frame.replayAvailable
             onReplayChange(frame.replay)
         } catch (failure: RainRouteException) {
@@ -118,7 +107,11 @@ internal fun RadarControl(
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(painterResource(R.drawable.ic_drop), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-            Text(current?.weatherLabel() ?: if (error == null) "Loading radar…" else "Radar unavailable",
+            Text(when {
+                current != null -> "KMA ${if (current.replay) "replay" else "radar"} · ${current.validAt.atZone(ZoneId.of("Asia/Seoul")).format(tripClock)}"
+                error == null -> "Loading radar…"
+                else -> "Radar unavailable"
+            },
                 style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -191,6 +184,11 @@ private fun RadarObservation(frame: RadarPreview) {
             style = MaterialTheme.typography.bodyMedium,
             color = if (frame.replay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
+        Text(when {
+            frame.cells.any { it in '1'..'3' } -> "Rain in the Seoul area"
+            frame.cells.all { it == '4' } -> "No radar coverage"
+            else -> "No rain detected in observed areas"
+        }, style = MaterialTheme.typography.bodySmall)
         if (frame.replay) Text("Applies to the next route search", style = MaterialTheme.typography.bodySmall)
     }
     Text("Seoul area · North ↑", style = MaterialTheme.typography.labelMedium)

@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +43,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.rainroute.R
 import com.example.rainroute.data.Route
+import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.ui.segmentColor
 import com.example.rainroute.ui.tripName
 import com.kakao.vectormap.GestureType
@@ -74,7 +77,9 @@ fun RouteMap(
     coveredTop: Dp,
     // The Kakao native app key. Without it there is no map, only a note.
     nativeAppKey: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mapControls: Boolean = true,
+    tripRequest: SearchRequest? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -93,21 +98,22 @@ fun RouteMap(
     }
     // Tell the map which part is hidden, and move the route into the part that can
     // be seen. This is done again when the panel opens, folds or changes size.
-    val bottomPixels = with(density) { 64.dp.roundToPx() }
-    LaunchedEffect(map, route, coveredPixels, bottomPixels) {
-        if (map == null) return@LaunchedEffect
+    val bottomPixels = with(density) { 30.dp.roundToPx() }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(map, route, coveredPixels, bottomPixels, viewport) {
+        if (map == null || viewport.height <= coveredPixels + bottomPixels) return@LaunchedEffect
         map.setPadding(0, coveredPixels, 0, bottomPixels)
-        if (route != null) showWholeRoute(map, route, marginPixels)
+        if (route != null) showWholeRoute(map, route, minOf(marginPixels, (viewport.height - coveredPixels - bottomPixels) / 4))
     }
 
     Box(
-        modifier = modifier.semantics {
+        modifier = modifier.onSizeChanged { viewport = it }.semantics {
             contentDescription = if (route == null) "Map" else "Map, ${tripName(route)}"
         }
     ) {
         val problem = setupProblem ?: mapError
         if (problem != null) {
-            MapSketch(route, problem, coveredTop, if (setupProblem == null) ({ mapError = null }) else null)
+            MapSketch(route, tripRequest, problem, coveredTop, if (setupProblem == null) ({ mapError = null }) else null)
         } else {
             KakaoMapView(
                 onReady = { kakaoMap = it },
@@ -120,7 +126,7 @@ fun RouteMap(
             if (map == null) {
                 // Covers the empty surface until the first map picture is there.
                 MapNotice("Loading map…")
-            } else {
+            } else if (mapControls) {
                 ZoomButtons(map, onRecenter = {
                     if (route != null && drawableParts(route).isNotEmpty()) showWholeRoute(map, route, marginPixels)
                     else map.moveCamera(CameraUpdateFactory.newCenterPosition(SEOUL_CITY_HALL, START_ZOOM_LEVEL))
@@ -133,6 +139,7 @@ fun RouteMap(
 // Starts the Kakao SDK once. Returns null when it is ready, otherwise a text for the user.
 private fun prepareKakaoMaps(context: Context, nativeAppKey: String): String? {
     if (nativeAppKey.isBlank()) {
+        if (com.example.rainroute.BuildConfig.BUILD_TYPE == "preview") return "RainRoute Preview uses a schematic unless a Kakao map key is registered for its separate package. Set RAINROUTE_PREVIEW_MAP_KEY to enable street maps. Routes and radar still come from your server."
         return "No Kakao native app key is configured. See secrets.example.properties to enable the live map."
     }
     if (KakaoMapSdk.isInitialized()) return null
@@ -235,7 +242,7 @@ private fun ZoomButtons(map: KakaoMap, onRecenter: () -> Unit, modifier: Modifie
     Surface(
         shape = RoundedCornerShape(8.dp),
         shadowElevation = 4.dp,
-        modifier = modifier.padding(end = 12.dp, bottom = 104.dp)
+        modifier = modifier.padding(end = 12.dp, bottom = 40.dp)
     ) {
         Column {
             IconButton(onClick = { map.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200)) }) {

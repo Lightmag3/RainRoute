@@ -45,7 +45,7 @@ internal fun TripTimeField(departure: LocalDateTime?, arriveBy: LocalDateTime?,
                     tint = colors.onPrimaryContainer)
             }
             Column(Modifier.weight(1f)) {
-                val day = time?.let { tripDayLabel(it.toLocalDate()).replaceFirstChar(Char::uppercaseChar) } ?: "Trip time"
+                val day = time?.let { tripDayLabel(it.toLocalDate()).replaceFirstChar(Char::uppercaseChar) } ?: "Today"
                 Text("$day · Seoul time", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 Text(when {
                     time == null -> "Leave now"

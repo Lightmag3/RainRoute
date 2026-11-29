@@ -6,6 +6,13 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class RainLabelsTest {
+    @Test fun compareDurationAndKnownWetMinutesWithoutTreatingMissingRadarAsDry() {
+        val first = Route("a", "Walk", 30, 2, 0, 0, emptyList())
+        assertEquals("4 min faster · 3 min more in rain vs. first route",
+            routeTradeoff(first.copy(totalMinutes = 26, rainMinutes = 5), first))
+        assertEquals("Same duration vs. first route", routeTradeoff(first.copy(rainMinutes = null), first))
+    }
+
     @Test
     fun estimatedArrivalIdentifiesOvernightTrips() {
         val departure = LocalDateTime.of(2026, 12, 31, 23, 35)

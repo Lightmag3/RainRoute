@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">RainRoute Preview</string>
+    <string name="commute_widget">RainRoute Preview · Commute rain</string>
+</resources>

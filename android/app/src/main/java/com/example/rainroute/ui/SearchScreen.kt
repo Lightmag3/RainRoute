@@ -15,14 +15,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
@@ -68,53 +75,59 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val focus = LocalFocusManager.current
-    Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Plan your trip", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            TextButton(
-                enabled = form.origin.isNotBlank() || form.destination.isNotBlank(),
-                onClick = {
-                    focus.clearFocus()
-                    onFormChange(form.copy(origin = form.destination, originPoint = form.destinationPoint,
-                        destination = form.origin, destinationPoint = form.originPoint))
+    val fromField = remember { FocusRequester() }
+    val toField = remember { FocusRequester() }
+    val ready = form.origin.isNotBlank() && form.destination.isNotBlank()
+    fun submit() {
+        when {
+            form.origin.isBlank() -> fromField.requestFocus()
+            form.destination.isBlank() -> toField.requestFocus()
+            else -> { focus.clearFocus(); onSearch() }
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your trip", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                TextButton(
+                    enabled = form.origin.isNotBlank() || form.destination.isNotBlank(),
+                    onClick = {
+                        focus.clearFocus()
+                        onFormChange(form.copy(origin = form.destination, originPoint = form.destinationPoint,
+                            destination = form.origin, destinationPoint = form.originPoint))
+                    }
+                ) {
+                    Icon(painterResource(R.drawable.ic_swap_stops), null, Modifier.size(18.dp))
+                    Text("Swap stops", Modifier.padding(start = 4.dp))
                 }
-            ) {
-                Icon(painterResource(R.drawable.ic_swap_stops), null, Modifier.size(18.dp))
-                Text("Swap stops", Modifier.padding(start = 4.dp))
             }
+
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Column {
+                    PlaceField(true, form.origin, form.originPoint != null,
+                        onTextChange = { onFormChange(form.copy(origin = it, originPoint = null)) },
+                        onPick = {
+                            onFormChange(form.copy(origin = it.name, originPoint = it.point))
+                            if (form.destination.isBlank()) toField.requestFocus() else focus.clearFocus()
+                        }, suggestPlaces = suggestPlaces, modifier = Modifier.focusRequester(fromField))
+                    HorizontalDivider(Modifier.padding(start = 48.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    PlaceField(false, form.destination, form.destinationPoint != null,
+                        onTextChange = { onFormChange(form.copy(destination = it, destinationPoint = null)) },
+                        onPick = {
+                            onFormChange(form.copy(destination = it.name, destinationPoint = it.point))
+                            if (form.origin.isBlank()) fromField.requestFocus() else focus.clearFocus()
+                        }, suggestPlaces = suggestPlaces, modifier = Modifier.focusRequester(toField), onSearch = ::submit)
+                }
+            }
+
+            TripTimeField(form.departure, form.arriveBy) { departure, arriveBy ->
+                onFormChange(form.copy(departure = departure, arriveBy = arriveBy))
+            }
+
         }
-
-        PlaceField(
-            origin = true,
-            text = form.origin,
-            picked = form.originPoint != null,
-            onTextChange = { onFormChange(form.copy(origin = it, originPoint = null)) },
-            onPick = { onFormChange(form.copy(origin = it.name, originPoint = it.point)) },
-            suggestPlaces = suggestPlaces
-        )
-        PlaceField(
-            origin = false,
-            text = form.destination,
-            picked = form.destinationPoint != null,
-            onTextChange = { onFormChange(form.copy(destination = it, destinationPoint = null)) },
-            onPick = { onFormChange(form.copy(destination = it.name, destinationPoint = it.point)) },
-            suggestPlaces = suggestPlaces
-        )
-
-        TripTimeField(form.departure, form.arriveBy) { departure, arriveBy ->
-            onFormChange(form.copy(departure = departure, arriveBy = arriveBy))
-        }
-
-        PrimaryButton(
-            text = "Find routes",
-            onClick = { focus.clearFocus(); onSearch() },
-            enabled = form.origin.isNotBlank() && form.destination.isNotBlank()
-        )
+        PrimaryButton("Find routes", ::submit, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), enabled = ready)
     }
 }
 
@@ -128,12 +141,13 @@ private fun PlaceField(
     picked: Boolean,
     onTextChange: (String) -> Unit,
     onPick: (PlaceSuggestion) -> Unit,
-    suggestPlaces: suspend (String) -> List<PlaceSuggestion>
+    suggestPlaces: suspend (String) -> List<PlaceSuggestion>,
+    modifier: Modifier = Modifier,
+    onSearch: () -> Unit = {}
 ) {
     var focused by remember { mutableStateOf(false) }
     // Drop the old matches immediately, even during the next query's debounce.
     var suggestions by remember(text, picked, focused) { mutableStateOf(emptyList<PlaceSuggestion>()) }
-    val focusManager = LocalFocusManager.current
 
     LaunchedEffect(text, picked, focused) {
         if (!focused || picked || text.isBlank()) {
@@ -145,7 +159,7 @@ private fun PlaceField(
         suggestions = suggestPlaces(text.trim())
     }
 
-    OutlinedTextField(
+    TextField(
         value = if (picked && !focused) remember(text) { PlaceLabels.name(text) } else text,
         onValueChange = onTextChange,
         label = { Text(if (origin) "From" else "To") },
@@ -156,10 +170,16 @@ private fun PlaceField(
                 else Modifier.size(11.dp).background(color, RoundedCornerShape(3.dp)))
         },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = if (origin) ImeAction.Next else ImeAction.Done),
-        shape = RoundedCornerShape(14.dp),
-        colors = fieldColors(),
-        modifier = Modifier
+        trailingIcon = if (focused && text.isNotEmpty()) ({
+            IconButton(onClick = { onTextChange("") }) {
+                Icon(painterResource(R.drawable.ic_close), if (origin) "Clear origin" else "Clear destination", Modifier.size(18.dp))
+            }
+        }) else null,
+        keyboardOptions = KeyboardOptions(imeAction = if (origin) ImeAction.Next else ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = MaterialTheme.colorScheme.primary, unfocusedIndicatorColor = Color.Transparent),
+        modifier = modifier
             .fillMaxWidth()
             .onFocusChanged { focused = it.isFocused }
     )
@@ -177,12 +197,7 @@ private fun PlaceField(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                onPick(place)
-                                // Done with this field, like in a map app: the keyboard
-                                // closes and the next tap puts the cursor where it lands.
-                                focusManager.clearFocus()
-                            }
+                            .clickable { onPick(place) }
                             .padding(horizontal = 10.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
