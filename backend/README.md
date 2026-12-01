@@ -17,7 +17,7 @@ cd backend
 
 - `GET /api/mad/places?q=검색어`로 장소를 검색합니다.
 - `POST /api/mad/routes`는 경로와 구간별 비 노출을 반환합니다. 추정된 경로의 `rain_source`는 출처 문구입니다. `rain_timeline`에는 출발 후 경과 분(`minute`), 강수 강도(`rate`, mm/h), 레이더 격자의 열·행(`radar_x`, `radar_y`)이 들어갑니다. 레이더 창의 시점은 `radar_departure_at`에서 `minute`만큼 더해 맞춥니다.
-- `GET /api/mad/radar?lead_minutes=30`은 서울 주변의 관측 30분 뒤 추정을 반환합니다. `lead_minutes`는 0~120이며 생략하면 원래 관측을 반환합니다. 응답의 `observed_at`은 원래 관측시각, `valid_at`은 화면에 표시할 시각, `rain_source`는 출처입니다. `cells`는 북쪽부터 행 순서로 나열한 500m 격자이며 0~4는 무강수·약함·보통·강함·자료 없음입니다. 이동 시나리오를 쓰는 모델은 대표 시나리오로 레이더 화면을 그립니다.
+- `GET /api/mad/radar?lead_minutes=30`은 서울 주변의 관측 30분 뒤 추정을 반환합니다. `lead_minutes`는 0~120이며 생략하면 원래 관측을 반환합니다. 응답의 `observed_at`은 원래 관측시각, `valid_at`은 화면에 표시할 시각, `rain_source`는 출처입니다. `cells`는 북쪽부터 행 순서로 나열한 500m 격자이며 0~4는 무강수·약함·보통·강함·자료 없음입니다. `bounds`는 이 격자 그림의 네 모서리(`north_west`, `north_east`, `south_west`, `south_east`, 각각 `lat`·`lon`)로, 가장자리 격자의 바깥 변까지 포함합니다. 앱은 이 값으로 강수 영역을 지도 위에 겹쳐 그립니다. 이동 시나리오를 쓰는 모델은 대표 시나리오로 레이더 화면을 그립니다.
 - `POST /api/mad/timing`은 `search`에 경로 검색 요청을, `arrive_by`에 선택 도착 마감(한국시간)을 받습니다. 같은 출발지·도착지의 카카오 경로는 10분간 재사용합니다. 서버는 출발 시각과 실내·지붕 구간에서의 대기를 5분 단위로 비교하고 대기 합계를 30분으로 제한합니다. `routes`는 기본 출발 후보, `options`는 적용할 수 있는 계획별 `departure`, `arrival`, `waits`, `route`입니다. 앱이 옵션의 `route`를 그대로 적용하면 추가 길찾기 호출이 필요 없습니다. 소요시간은 실제 대중교통 배차가 반영되지 않은 카카오 경로 추정치입니다.
 - `POST /api/mad/exposure`는 저장한 경로의 `segments`로 강수를 다시 계산합니다. 각 구간에서 `type`, `minutes`, `path`를 보내고, 있으면 `duration_seconds`, `exposed`, `covered`도 전달합니다. 출퇴근 확인은 한국시간 `departure`를, 이동 중 재확인은 `elapsed_minutes`에 경과 분을 보냅니다. 응답에는 `rain_minutes`, `peak_rain_rate`, `observed_at`과 원래 구간 번호·시작까지 남은 시간·비 노출량이 든 `sections`가 포함됩니다. 카카오 길찾기 재호출 없이 레이더로 계산합니다. `rain_minutes: null`은 강수 정보 없음입니다.
 

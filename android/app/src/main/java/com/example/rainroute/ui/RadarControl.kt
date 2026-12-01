@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,6 +82,15 @@ internal fun RadarPreview.skyLabel() = when {
 internal class RadarState {
     var open by mutableStateOf(false)
     var observation by mutableStateOf<RadarPreview?>(null)
+
+    // The same rain laid over the map (see RainLayerSource): whether it is on, how many
+    // minutes ahead of the observation it shows, and whether it is running through them.
+    var onMap by mutableStateOf(false)
+    var lead by mutableIntStateOf(0)
+    var playing by mutableStateOf(false)
+    // The picture for `lead`. While the next one loads, the one before stays.
+    var frame by mutableStateOf<RainFrame?>(null)
+    var layerError by mutableStateOf<String?>(null)
 }
 
 // KMA publishes a new radar picture every five minutes.
@@ -147,6 +159,7 @@ internal fun RadarControl(
                 else -> colors.onSurfaceVariant
             }, pulsing = current != null)
             Text(when {
+                state.onMap -> rainLayerLabel(state)
                 current != null -> "KMA ${if (current.replay) "replay" else "radar"} · ${radarClock(current.validAt)}"
                 error == null -> "Loading radar…"
                 else -> "Radar unavailable"
@@ -194,6 +207,27 @@ internal fun RadarControl(
                         Text("Loading observation…", style = MaterialTheme.typography.bodyMedium)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
+                }
+                // The same rain over the map, starting at the moment the slider is on.
+                val placed = frame?.bounds != null
+                // The whole row is the switch.
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(state.onMap, enabled = state.onMap || placed,
+                        role = Role.Switch) { on ->
+                        state.playing = false
+                        state.onMap = on
+                        if (on) {
+                            state.lead = sliderMinutes
+                            close()
+                        }
+                    }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Show rain on the map", style = MaterialTheme.typography.titleSmall)
+                        Text(if (frame != null && !placed) "Not available from this route server."
+                            else "Rain areas over the map, with a time slider.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = state.onMap, onCheckedChange = null, enabled = state.onMap || placed)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { refresh++ }, enabled = frame != null || problem != null) {

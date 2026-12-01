@@ -9,7 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +61,15 @@ import com.example.rainroute.ui.map.RouteMap
 import com.example.rainroute.ui.seoulNow
 import com.example.rainroute.ui.TimingDialog
 import com.example.rainroute.commute.Commutes
+import com.example.rainroute.travel.ClockTravel
+import com.example.rainroute.travel.Journey
+import com.example.rainroute.travel.RouteLine
+import com.example.rainroute.travel.TravelMode
+import com.example.rainroute.ui.RainLayerSource
+import com.example.rainroute.ui.RainTimeBar
+import com.example.rainroute.ui.map.MapTraveller
+import com.example.rainroute.ui.rainLeadAt
+import com.example.rainroute.ui.tripMinuteAt
 import com.example.rainroute.ui.RainOverlay
 import com.example.rainroute.ui.LocalAmbientMotion
 import com.example.rainroute.ui.RadarState
@@ -76,9 +88,12 @@ private data class Itinerary(val route: Route, val request: SearchRequest, val d
 private data class ActiveTrip(val itinerary: Itinerary, val started: Long)
 
 @Composable
-fun RainRouteApp(
+internal fun RainRouteApp(
     repository: RainRouteRepository,
     modifier: Modifier = Modifier,
+    // The trip under way. The app follows it with the phone's position and keeps it going
+    // while the screen is away; on its own, a screen follows the clock.
+    travel: TravelMode = remember { ClockTravel() },
     // The Kakao native app key for the map. Tests pass an empty key to run without a map.
     mapKey: String = BuildConfig.KAKAO_NATIVE_APP_KEY,
     // Decoration that moves by itself: rain over the map, the pulse of a live reading.
@@ -108,7 +123,21 @@ fun RainRouteApp(
     // (a saved route brings its own).
     var itinerary by remember { mutableStateOf<Itinerary?>(null) }
     var lastPlanTrip by remember { mutableStateOf<Itinerary?>(null) }
-    var activeTrip by remember { mutableStateOf<ActiveTrip?>(null) }
+    // The trip under way belongs to `travel`, so it is still there when Android has made
+    // the screen again. It carries the itinerary it was started from.
+    val journey = travel.journey.collectAsState()
+    val fix by travel.fix.collectAsState()
+    val locating by travel.locating.collectAsState()
+    val demoWalk by travel.demoWalk.collectAsState()
+    val arrivedAt by travel.arrival.collectAsState()
+    // Read through a State, as the functions below outlive the composition they were made in.
+    val activeTrip by remember(journey) {
+        derivedStateOf { journey.value?.let { under -> (under.tag as? Itinerary)?.let { ActiveTrip(it, under.startedAt) } } }
+    }
+    fun startTrip(trip: Itinerary) =
+        travel.start(Journey(trip.route, trip.request, android.os.SystemClock.elapsedRealtime(), trip))
+    // The minute of the open route that is picked on its rain graph.
+    var scrub by remember { mutableStateOf<Double?>(null) }
     var justSaved by remember { mutableStateOf<Itinerary?>(null) }
     var naming by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -153,6 +182,7 @@ fun RainRouteApp(
     }
 
     fun openItinerary(trip: Itinerary) {
+        if (itinerary != trip) scrub = null
         itinerary = trip
         show(Screen.DETAIL)
         keepRouteSearch()
@@ -245,7 +275,7 @@ fun RainRouteApp(
         libraryLoading = false
         libraryError = null
         justSaved = null
-        if (activeTrip?.itinerary?.from == Screen.SAVED) activeTrip = null
+        if (activeTrip?.itinerary?.from == Screen.SAVED) travel.end()
         if (itinerary?.from == Screen.SAVED) itinerary = null
         rainAvoidance = Preferences().rainAvoidance
     }
@@ -287,7 +317,12 @@ fun RainRouteApp(
         when (screen) {
             Screen.LOGIN -> leaveLogin()
             Screen.RESULTS -> { show(Screen.SEARCH); routeScreen = Screen.SEARCH }
-            Screen.DETAIL -> { show(itinerary?.from ?: Screen.RESULTS); keepRouteSearch() }
+            // A trip that outlived the screen has no list of results to go back to.
+            Screen.DETAIL -> {
+                val from = itinerary?.from ?: Screen.RESULTS
+                show(if (from == Screen.RESULTS && results == null) Screen.SEARCH else from)
+                keepRouteSearch()
+            }
             // Search, saved routes and profile are the first screen of their
             // button, so Back from there folds the panel away.
             else -> show(null)
@@ -352,12 +387,63 @@ fun RainRouteApp(
     // keeps it there, and so does logging in to save it.
     val trip = itinerary
     val underway = activeTrip
+    // True while the open itinerary is the trip under way.
+    val following = underway != null && underway.itinerary == trip
+
+    // Off the route: the trip ends and a new search starts from where the traveller is.
+    fun findAgain(here: Point, from: Itinerary) {
+        travel.end()
+        search(SearchRequest("Current location", from.request.destination, null, rainAvoidance, here,
+            from.request.destinationPoint, radarReplay), null)
+    }
+
+    // A minute picked on the rain graph is marked on the route, and the rain on the map
+    // (when it is on) goes to the forecast for that moment.
+    fun scrubTo(minute: Double?) {
+        scrub = minute
+        val departure = itinerary?.route?.radarDepartureAt
+        val observed = radar.observation?.observedAt
+        if (minute != null && radar.onMap && departure != null && observed != null) {
+            radar.playing = false
+            radar.lead = rainLeadAt(departure, observed, minute)
+        }
+    }
+    // The other way round: while the rain plays, the mark runs along the open route with it.
+    LaunchedEffect(radar.lead, radar.playing) {
+        val route = trip?.route?.takeIf { screen == Screen.DETAIL } ?: return@LaunchedEffect
+        val departure = route.radarDepartureAt
+        val observed = radar.observation?.observedAt
+        if (radar.playing && departure != null && observed != null) scrub = tripMinuteAt(departure, observed, radar.lead, route.totalMinutes)
+    }
+
+    // Whoever was logged in when the app was last closed still is.
+    LaunchedEffect(repository) {
+        try {
+            val name = repository.restoreSession() ?: return@LaunchedEffect
+            if (username.isNotEmpty()) return@LaunchedEffect
+            username = name
+            Commutes.clearOtherOwner(context, name)
+            rainAvoidance = repository.getPreferences(name).rainAvoidance
+            loadSavedRoutes()
+        } catch (e: android.database.sqlite.SQLiteException) {
+            android.util.Log.e("RainRoute", "Could not restore the login", e)
+        }
+    }
     val dock = when (screen) {
         Screen.DETAIL -> trip
         Screen.HOME -> underway?.itinerary
         else -> null
     }
     val routeOnMap = if (screen == Screen.DETAIL || !panelOpen) dock?.route else null
+    val lineOnMap = remember(routeOnMap) { routeOnMap?.let(::RouteLine) }
+    // The traveller's dot, on the trip under way; the picked minute, on the open route.
+    val onTrip = dock != null && dock == underway?.itinerary
+    val traveller = remember(fix, lineOnMap, onTrip) {
+        fix?.takeIf { lineOnMap != null && onTrip }?.let { at ->
+            at.point?.let { MapTraveller(it, lineOnMap!!.travelled(at.seconds), at.located) }
+        }
+    }
+    val picked = scrub?.takeIf { screen == Screen.DETAIL }?.let { lineOnMap?.pointAt(it * 60) }
     val fullPage = panelOpen && (screen == Screen.SAVED || screen == Screen.PROFILE || screen == Screen.LOGIN)
     val density = LocalDensity.current
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
@@ -397,23 +483,30 @@ fun RainRouteApp(
             val overlap = if (mapKey.isBlank()) 24.dp else 0.dp
             val mapHeight = if (mapVisible) (maxHeight - with(density) { sheetPixels.toDp() } + overlap)
                 .coerceIn(1.dp, maxHeight.coerceAtLeast(1.dp)) else maxHeight
+            val timeBar = mapVisible && !panelOpen && radar.onMap
             RouteMap(
                 route = routeOnMap,
-                coveredTop = if (mapVisible) 60.dp else 0.dp,
+                coveredTop = if (timeBar) 196.dp else if (mapVisible) 60.dp else 0.dp,
                 nativeAppKey = mapKey,
                 modifier = Modifier.fillMaxWidth().height(mapHeight)
                     .then(if (mapVisible) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() }),
                 mapControls = !panelOpen && mapVisible,
-                tripRequest = dock?.request.takeIf { routeOnMap != null }
+                tripRequest = dock?.request.takeIf { routeOnMap != null },
+                rain = radar.frame.takeIf { radar.onMap }, traveller = traveller, marker = picked
             )
             val rainOnMap = if (routeOnMap != null) (routeOnMap.rainMinutes ?: 0) > 0
                 else results?.routes.orEmpty().any { (it.rainMinutes ?: 0) > 0 }
             if (rainAnimation && mapVisible && rainOnMap) RainOverlay(Modifier.fillMaxWidth().height(mapHeight))
-            if (mapVisible) MapMasthead {
-                if (repository is BackendRainRouteRepository) RadarControl(
-                    replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview, state = radar
-                )
+            if (mapVisible) Column {
+                MapMasthead {
+                    if (repository is BackendRainRouteRepository) RadarControl(
+                        replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview, state = radar
+                    )
+                }
+                // In map view the rain on the map has its time bar; with the sheet open, the radar chip says the time.
+                if (timeBar) RainTimeBar(radar, Modifier.padding(horizontal = 12.dp))
             }
+            if (repository is BackendRainRouteRepository) RainLayerSource(radar, radarReplay, repository::radarPreview)
             val resultList = key(searchNumber, rainAvoidance) { rememberLazyListState() }
             val content: @Composable () -> Unit = {
                 when (screen) {
@@ -432,7 +525,7 @@ fun RainRouteApp(
                         // Setting off from the list only fits a search for leaving now, with no trip under way.
                         val startNow: ((Route) -> Unit)? = if (underway != null || query.departure != null || state.arriveBy != null) null else { chosen ->
                             openRoute(chosen, query)
-                            itinerary?.let { activeTrip = ActiveTrip(it, android.os.SystemClock.elapsedRealtime()) }
+                            startTrip(Itinerary(chosen, query, query.departure ?: state.startedAt, null, Screen.RESULTS))
                         }
                         ResultsScreen(state, rainAvoidance, ::changeRainAvoidance, resultList,
                             onSelectRoute = { openRoute(it, query) }, onBack = ::goBack, onRetry = { search(state.request, state.arriveBy) },
@@ -454,10 +547,12 @@ fun RainRouteApp(
                                 if (username.isEmpty()) openLogin(toSaveTrip = true) else naming = true
                             }, repository = repository, travelStarted = underway?.takeIf { it.itinerary == trip }?.started,
                             otherTripActive = underway != null && underway.itinerary != trip,
-                            onStart = {
-                                if (underway != null) openItinerary(underway.itinerary)
-                                else activeTrip = ActiveTrip(trip, android.os.SystemClock.elapsedRealtime())
-                            }, onEnd = { activeTrip = null })
+                            onStart = { if (underway != null) openItinerary(underway.itinerary) else startTrip(trip) },
+                            onEnd = { travel.end() },
+                            fix = fix.takeIf { following }, locating = locating, onAllowLocation = travel::askForLocation,
+                            demoWalk = demoWalk.takeIf { travel.canDemoWalk && following }, onDemoWalk = travel::setDemoWalk,
+                            onFindAgain = fix?.here?.takeIf { following }?.let { here -> { findAgain(here, trip) } },
+                            scrub = scrub, onScrub = ::scrubTo)
                     }
                     Screen.SAVED -> SavedRoutesScreen(
                         owner = username,
@@ -541,7 +636,9 @@ fun RainRouteApp(
                         // A folded sheet rises into place, whichever of the three it is.
                         Box(Modifier.settleIn(if (dock != null) Screen.DETAIL else screen, fromY = 14.dp)) {
                             if (dock != null) {
-                                TripDock(dock.route, underway?.itinerary == dock) { openItinerary(dock) }
+                                val along = fix?.takeIf { underway?.itinerary == dock && lineOnMap != null && lineOnMap.totalSeconds > 0 }
+                                TripDock(dock.route, underway?.itinerary == dock, { openItinerary(dock) },
+                                    progress = along?.let { (it.seconds / lineOnMap!!.totalSeconds).toFloat() }, located = along?.located == true)
                             } else if (screen == Screen.RESULTS || screen == Screen.SEARCH) {
                                 PlannerDock(
                                     journey = if (screen == Screen.RESULTS) results?.request?.let(PlaceLabels::journey)
@@ -584,6 +681,11 @@ fun RainRouteApp(
             }, username, ::openTab)
         }
     }
+    }
+    arrivedAt?.let { place ->
+        AlertDialog(onDismissRequest = travel::acknowledgeArrival, title = { Text("You’ve arrived") },
+            text = { Text("You are at $place. The trip has ended.") },
+            confirmButton = { TextButton(onClick = travel::acknowledgeArrival) { Text("OK") } })
     }
     if (naming && screen == Screen.DETAIL && trip != null && username.isNotEmpty()) {
         SaveTripDialog(tripName(trip.route), saving, saveError, onDismiss = { if (!saving) naming = false }) { name ->

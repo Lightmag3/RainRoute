@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
@@ -45,6 +46,77 @@ class LocalRainRouteStoreTest {
         // Blank names and passwords are refused.
         assertFalse(store.register(" ", "pw"))
         assertFalse(store.register("jun", ""))
+    }
+
+    @Test
+    fun theLoginOutlastsTheAppAndEndsWithLoggingOut() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "session-test.db"
+        context.deleteDatabase(name)
+        try {
+            LocalRainRouteStore(context, name).use { first ->
+                assertNull(first.restoreSession())
+                assertTrue(first.register("mina", "pw"))
+                first.saveRoute("mina", "출근길", request, route)
+            }
+            // The app is opened again: the same account, with what belongs to it.
+            LocalRainRouteStore(context, name).use { second ->
+                assertEquals(emptyList<Any>(), second.getSavedRoutes("mina")) // not before the session is restored
+                assertEquals("mina", second.restoreSession())
+                assertEquals(listOf("출근길"), second.getSavedRoutes("mina").map { it.name })
+                second.logout()
+            }
+            LocalRainRouteStore(context, name).use { third ->
+                assertNull(third.restoreSession())
+                assertEquals(emptyList<Any>(), third.getSavedRoutes("mina"))
+                // Logging in as someone else replaces who is remembered.
+                assertTrue(third.login("mina", "pw"))
+                assertTrue(third.register("jun", "pw"))
+            }
+            LocalRainRouteStore(context, name).use { assertEquals("jun", it.restoreSession()) }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun aDatabaseOfAnEarlierVersionKeepsItsAccountsAndRoutes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "migration-test.db"
+        for (version in 1..2) {
+            context.deleteDatabase(name)
+            try {
+                // A database as that version of the app left it, with an account and a saved route.
+                LocalRainRouteStore(context, name).use { current ->
+                    current.register("mina", "pw")
+                    current.saveRoute("mina", "출근길", request, route)
+                    val db = current.writableDatabase
+                    db.execSQL("DROP TABLE session")
+                    if (version == 1) {
+                        db.execSQL("DROP INDEX saved_route_owner")
+                        db.execSQL("ALTER TABLE saved_route RENAME TO newer")
+                        db.execSQL("""CREATE TABLE saved_route (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            username TEXT NOT NULL REFERENCES account(username) ON DELETE CASCADE,
+                            name TEXT NOT NULL, search_request TEXT NOT NULL, route TEXT NOT NULL)""")
+                        db.execSQL("INSERT INTO saved_route SELECT id, username, name, search_request, route FROM newer")
+                        db.execSQL("DROP TABLE newer")
+                        db.execSQL("CREATE INDEX saved_route_owner ON saved_route(username, id)")
+                    }
+                    db.version = version
+                }
+                LocalRainRouteStore(context, name).use { upgraded ->
+                    assertNull("version $version", upgraded.restoreSession())
+                    assertTrue(upgraded.login("mina", "pw"))
+                    val saved = upgraded.getSavedRoutes("mina").single()
+                    assertEquals("출근길", saved.name)
+                    assertEquals(route, saved.route)
+                    assertEquals(version == 2, saved.savedOn != null)
+                }
+                LocalRainRouteStore(context, name).use { assertEquals("mina", it.restoreSession()) }
+            } finally {
+                context.deleteDatabase(name)
+            }
+        }
     }
 
     @Test

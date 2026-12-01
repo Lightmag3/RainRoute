@@ -44,6 +44,37 @@ class BackendRainRouteRepositoryTest {
     fun stop() = server.close()
 
     @Test
+    fun theLoginIsRestoredAndLoggingOutIsForgottenInOrder() = runBlocking {
+        val name = "repository-session-test.db"
+        context.deleteDatabase(name)
+        try {
+            LocalRainRouteStore(context, name).use { store ->
+                val first = BackendRainRouteRepository(context, server.url, store)
+                assertNull(first.restoreSession())
+                assertTrue(first.register("mina", "pw"))
+                assertTrue(first.register("jun", "pw"))
+                first.logout()
+                // Logged out at once for whatever is asked next, and forgotten on disk before
+                // the login that follows is remembered there.
+                assertEquals(RainAvoidance.MEDIUM, first.getPreferences("jun").rainAvoidance)
+                assertTrue(first.login("mina", "pw"))
+            }
+            // The app is opened again.
+            LocalRainRouteStore(context, name).use { store ->
+                val second = BackendRainRouteRepository(context, server.url, store)
+                assertEquals("mina", second.restoreSession())
+                second.logout()
+                second.getPreferences("mina")   // waits for the storage work before the app closes
+            }
+            LocalRainRouteStore(context, name).use { store ->
+                assertNull(BackendRainRouteRepository(context, server.url, store).restoreSession())
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun radarUsesRequestedLeadAndTheServersValidTime() = runBlocking {
         server.respond(200, """{"observed_at":"2026-11-18T02:40:00Z","valid_at":"2026-11-18T03:10:00Z",
             "lead_minutes":30,"replay":true,"replay_available":true,"width":2,"height":1,"cells":"14","rain_source":"KMA"}""")

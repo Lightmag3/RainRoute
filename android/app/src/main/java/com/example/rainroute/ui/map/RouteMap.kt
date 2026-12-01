@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.rainroute.R
 import com.example.rainroute.data.Route
 import com.example.rainroute.data.SearchRequest
+import com.example.rainroute.data.rain.Point
+import com.example.rainroute.ui.RainFrame
+import com.example.rainroute.ui.SCRUB_COLOR
+import com.example.rainroute.ui.rainAreaColor
 import com.example.rainroute.ui.segmentColor
 import com.example.rainroute.ui.tripName
 import com.kakao.vectormap.GestureType
@@ -64,12 +69,16 @@ import com.kakao.vectormap.route.RouteLineOptions
 import com.kakao.vectormap.route.RouteLineSegment
 import com.kakao.vectormap.route.RouteLineStyle
 import com.kakao.vectormap.route.RouteLineStyles
+import com.kakao.vectormap.shape.LatLngVertex
+import com.kakao.vectormap.shape.MapPoints
+import com.kakao.vectormap.shape.PolygonOptions
+import com.kakao.vectormap.shape.ShapeLayerOptions
 import com.kakao.vectormap.utils.MapUtils
 
 // The map behind the whole app (Kakao Maps SDK), with the chosen route drawn on it.
 // When the map cannot be shown, a note says why in its place.
 @Composable
-fun RouteMap(
+internal fun RouteMap(
     // Null when no route is chosen.
     route: Route?,
     // How much of the top is hidden under the buttons and the panel. The route is
@@ -79,7 +88,12 @@ fun RouteMap(
     nativeAppKey: String,
     modifier: Modifier = Modifier,
     mapControls: Boolean = true,
-    tripRequest: SearchRequest? = null
+    tripRequest: SearchRequest? = null,
+    // The areas of rain to lay over the map, where the traveller is on a trip under way,
+    // and the place picked on the rain graph.
+    rain: RainFrame? = null,
+    traveller: MapTraveller? = null,
+    marker: Point? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -96,6 +110,12 @@ fun RouteMap(
     LaunchedEffect(map, route) {
         if (map != null) drawRoute(map, route)
     }
+    LaunchedEffect(map, rain) {
+        if (map != null) drawRain(map, rain)
+    }
+    LaunchedEffect(map, traveller, marker) {
+        if (map != null) drawProgress(map, traveller, marker)
+    }
     // Tell the map which part is hidden, and move the route into the part that can
     // be seen. This is done again when the panel opens, folds or changes size.
     val bottomPixels = with(density) { 30.dp.roundToPx() }
@@ -109,11 +129,15 @@ fun RouteMap(
     Box(
         modifier = modifier.onSizeChanged { viewport = it }.semantics {
             contentDescription = if (route == null) "Map" else "Map, ${tripName(route)}"
+            val shown = listOfNotNull("rain areas".takeIf { rain != null }, "your position".takeIf { traveller != null },
+                "the moment picked on the rain graph".takeIf { marker != null })
+            if (shown.isNotEmpty()) stateDescription = "Showing ${shown.joinToString(", ")}"
         }
     ) {
         val problem = setupProblem ?: mapError
         if (problem != null) {
-            MapSketch(route, tripRequest, problem, coveredTop, if (setupProblem == null) ({ mapError = null }) else null)
+            MapSketch(route, tripRequest, problem, coveredTop, if (setupProblem == null) ({ mapError = null }) else null,
+                rain, traveller, marker)
         } else {
             KakaoMapView(
                 onReady = { kakaoMap = it },
@@ -302,6 +326,52 @@ private fun drawRoute(map: KakaoMap, route: Route?) {
     markerLayer?.addLabel(LabelOptions.from(LatLng.from(end.lat, end.lon)).setStyles(endMarker).setClickable(false))
 }
 
+// Lays the areas of rain over the map, under the route. Each is a filled outline with the
+// dry places inside it cut out; heavier rain goes on top of the lighter rain around it.
+private fun drawRain(map: KakaoMap, rain: RainFrame?) {
+    try {
+        val shapes = map.shapeManager ?: return
+        val layer = shapes.getLayer(RAIN_LAYER) ?: shapes.addLayer(ShapeLayerOptions.from(RAIN_LAYER, RAIN_Z_ORDER)) ?: return
+        layer.removeAll()
+        rain?.areas?.forEach { area ->
+            if (area.outline.size < 3) return@forEach
+            val points = MapPoints.fromLatLng(area.outline.map { LatLng.from(it.lat, it.lon) })
+            val holes = area.holes.filter { it.size >= 3 }.map { hole -> LatLngVertex.from(hole.map { LatLng.from(it.lat, it.lon) }) }
+            if (holes.isNotEmpty()) points.setHolePoints(*holes.toTypedArray())
+            layer.addPolygon(PolygonOptions.from(points, rainAreaColor(area.level).toArgb()))
+        }
+    } catch (failure: RuntimeException) {
+        // The map and the route on it are worth more than the layer over them.
+        Log.e("RouteMap", "Could not draw the rain areas", failure)
+    }
+}
+
+// The traveller's dot with the route behind them faded, and the place picked on the rain graph.
+private fun drawProgress(map: KakaoMap, traveller: MapTraveller?, marker: Point?) {
+    try {
+        val lines = map.routeLineManager?.let { it.getLayer(TRAVELLED_LAYER) ?: it.addLayer(TRAVELLED_LAYER, PROGRESS_Z_ORDER) }
+        val places = map.labelManager?.let {
+            it.getLayer(PLACE_LAYER) ?: it.addLayer(LabelLayerOptions.from(PLACE_LAYER).setZOrder(PROGRESS_Z_ORDER + 2))
+        }
+        lines?.removeAll()
+        places?.removeAll()
+        if (traveller != null) {
+            if (traveller.behind.size >= 2) {
+                val faded = RouteLineStyle.from(LINE_WIDTH, Color.White.copy(alpha = .62f).toArgb())
+                lines?.addRouteLine(RouteLineOptions.from(listOf(RouteLineSegment.from(
+                    traveller.behind.map { LatLng.from(it.lat, it.lon) }, RouteLineStyles.from(faded)))))
+            }
+            places?.addLabel(LabelOptions.from(LatLng.from(traveller.point.lat, traveller.point.lon))
+                .setStyles(if (traveller.located) locatedMarker else clockMarker).setClickable(false))
+        }
+        if (marker != null) {
+            places?.addLabel(LabelOptions.from(LatLng.from(marker.lat, marker.lon)).setStyles(pickedMarker).setClickable(false))
+        }
+    } catch (failure: RuntimeException) {
+        Log.e("RouteMap", "Could not draw the trip's progress", failure)
+    }
+}
+
 // Moves the camera so that the whole route fits in the part of the map that can be seen.
 private fun showWholeRoute(map: KakaoMap, route: Route, marginPixels: Int) {
     val points = drawableParts(route).flatMap { it.path }.map { LatLng.from(it.lat, it.lon) }
@@ -332,6 +402,9 @@ private fun dotMarker(styleId: String, color: Int): LabelStyles {
 
 private val startMarker by lazy { dotMarker("rainroute_start", Color(0xFF2E7D32).toArgb()) }
 private val endMarker by lazy { dotMarker("rainroute_end", Color(0xFFC62828).toArgb()) }
+private val locatedMarker by lazy { dotMarker("rainroute_me", Color(0xFF44628F).toArgb()) }
+private val clockMarker by lazy { dotMarker("rainroute_me_clock", Color(0xFF7D8997).toArgb()) }
+private val pickedMarker by lazy { dotMarker("rainroute_picked", SCRUB_COLOR.toArgb()) }
 
 private val SEOUL_CITY_HALL = LatLng.from(37.5665, 126.9780)
 // Kakao zoom levels: a higher number is closer. 11 shows most of Seoul.
@@ -339,6 +412,13 @@ private const val START_ZOOM_LEVEL = 11
 
 private const val LINE_LAYER = "rainroute_lines"
 private const val MARKER_LAYER = "rainroute_markers"
+private const val RAIN_LAYER = "rainroute_rain"
+private const val TRAVELLED_LAYER = "rainroute_travelled"
+private const val PLACE_LAYER = "rainroute_places"
+// The SDK's own layers for route lines and shapes sit at 10000 and its labels at 10001:
+// the rain goes under the route, the trip's progress over it.
+private const val RAIN_Z_ORDER = 9000
+private const val PROGRESS_Z_ORDER = 10001
 // The SDK scales these with its own screen density setting.
 private const val LINE_WIDTH = 12f
 private const val LINE_EDGE_WIDTH = 2f
