@@ -22,7 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -39,7 +38,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val focus = LocalFocusManager.current
+    val haptics = LocalHapticFeedback.current
     val fromField = remember { FocusRequester() }
     val toField = remember { FocusRequester() }
     val ready = form.origin.isNotBlank() && form.destination.isNotBlank()
@@ -90,17 +92,14 @@ fun SearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Your trip", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                TextButton(
+                TonalButton("Swap stops", icon = R.drawable.ic_swap_stops,
                     enabled = form.origin.isNotBlank() || form.destination.isNotBlank(),
                     onClick = {
                         focus.clearFocus()
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onFormChange(form.copy(origin = form.destination, originPoint = form.destinationPoint,
                             destination = form.origin, destinationPoint = form.originPoint))
-                    }
-                ) {
-                    Icon(painterResource(R.drawable.ic_swap_stops), null, Modifier.size(18.dp))
-                    Text("Swap stops", Modifier.padding(start = 4.dp))
-                }
+                    })
             }
 
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -127,7 +126,8 @@ fun SearchScreen(
             }
 
         }
-        PrimaryButton("Find routes", ::submit, Modifier.padding(horizontal = 18.dp, vertical = 10.dp), enabled = ready)
+        PrimaryButton("Find routes", ::submit, Modifier.padding(horizontal = 18.dp, vertical = 12.dp), enabled = ready,
+            icon = R.drawable.ic_search)
     }
 }
 

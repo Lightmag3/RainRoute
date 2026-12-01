@@ -1,11 +1,15 @@
 package com.example.rainroute
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,6 +59,11 @@ import com.example.rainroute.ui.seoulNow
 import com.example.rainroute.ui.TimingDialog
 import com.example.rainroute.commute.Commutes
 import com.example.rainroute.ui.RainOverlay
+import com.example.rainroute.ui.LocalAmbientMotion
+import com.example.rainroute.ui.RadarState
+import com.example.rainroute.ui.SheetHandle
+import com.example.rainroute.ui.animationsEnabled
+import com.example.rainroute.ui.settleIn
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
@@ -71,11 +81,13 @@ fun RainRouteApp(
     modifier: Modifier = Modifier,
     // The Kakao native app key for the map. Tests pass an empty key to run without a map.
     mapKey: String = BuildConfig.KAKAO_NATIVE_APP_KEY,
+    // Decoration that moves by itself: rain over the map, the pulse of a live reading.
     rainAnimation: Boolean = true
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var radarReplay by remember(repository) { mutableStateOf(false) }
+    val radar = remember(repository) { RadarState() }
 
     // The app opens on the map with the panel folded away. `screen` is what the panel
     // shows when it is open; folding the panel does not forget it.
@@ -316,6 +328,16 @@ fun RainRouteApp(
         }
     }
 
+    // What a folded sheet opens to: the trip on the map, the search that was left, or a new one.
+    fun unfold() {
+        val shown = if (screen == Screen.DETAIL) itinerary else activeTrip?.itinerary.takeIf { screen == Screen.HOME }
+        when {
+            shown != null -> openItinerary(shown)
+            screen == Screen.RESULTS || screen == Screen.SEARCH -> panelOpen = true
+            else -> show(Screen.SEARCH)
+        }
+    }
+
     BackHandler(enabled = panelOpen) {
         goBack()
     }
@@ -339,6 +361,29 @@ fun RainRouteApp(
     val fullPage = panelOpen && (screen == Screen.SAVED || screen == Screen.PROFILE || screen == Screen.LOGIN)
     val density = LocalDensity.current
     val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
+    // The sheet answers to its handle: a swipe down folds it away to the map, a swipe up
+    // (or a tap) opens it again. `pulling` only lights the handle while a finger is on it.
+    var pulling by remember { mutableStateOf(false) }
+    val handlePull = Modifier.pointerInput(Unit) {
+        val far = 40.dp.toPx()
+        var pulled = 0f
+        detectVerticalDragGestures(
+            onDragStart = { pulled = 0f; pulling = true },
+            onDragEnd = {
+                pulling = false
+                if (panelOpen && pulled > far) panelOpen = false else if (!panelOpen && pulled < -far / 2) unfold()
+            },
+            onDragCancel = { pulling = false },
+            onVerticalDrag = { change, amount -> change.consume(); pulled += amount }
+        )
+    }
+    val handleTap = Modifier.pointerInput(Unit) { detectTapGestures { if (panelOpen) panelOpen = false else unfold() } }
+    // The planner's three stages in order, so that new content comes in from the side it is on.
+    val stage = when (screen) { Screen.RESULTS -> 1; Screen.DETAIL -> 2; else -> 0 }
+    var lastStage by remember { mutableIntStateOf(0) }
+    val forward = stage >= lastStage
+    SideEffect { lastStage = stage }
+    CompositionLocalProvider(LocalAmbientMotion provides (rainAnimation && animationsEnabled())) {
     Column(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val mapVisible = !fullPage && (!panelOpen || (maxHeight >= 430.dp && !keyboardOpen))
@@ -366,7 +411,7 @@ fun RainRouteApp(
             if (rainAnimation && mapVisible && rainOnMap) RainOverlay(Modifier.fillMaxWidth().height(mapHeight))
             if (mapVisible) MapMasthead {
                 if (repository is BackendRainRouteRepository) RadarControl(
-                    replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview
+                    replay = radarReplay, onReplayChange = { radarReplay = it }, load = repository::radarPreview, state = radar
                 )
             }
             val resultList = key(searchNumber, rainAvoidance) { rememberLazyListState() }
@@ -384,9 +429,14 @@ fun RainRouteApp(
                         fun openRoute(chosen: Route, request: SearchRequest, arrival: LocalDateTime? = null) {
                             openItinerary(Itinerary(chosen, request, request.departure ?: state.startedAt, arrival, Screen.RESULTS))
                         }
+                        // Setting off from the list only fits a search for leaving now, with no trip under way.
+                        val startNow: ((Route) -> Unit)? = if (underway != null || query.departure != null || state.arriveBy != null) null else { chosen ->
+                            openRoute(chosen, query)
+                            itinerary?.let { activeTrip = ActiveTrip(it, android.os.SystemClock.elapsedRealtime()) }
+                        }
                         ResultsScreen(state, rainAvoidance, ::changeRainAvoidance, resultList,
                             onSelectRoute = { openRoute(it, query) }, onBack = ::goBack, onRetry = { search(state.request, state.arriveBy) },
-                            onTiming = { compareDepartures = true })
+                            onTiming = { compareDepartures = true }, onStart = startNow)
                         val cached = state.timing.takeIf { query == state.request }
                         if (compareDepartures) TimingDialog(query, repository, state.arriveBy, cached,
                             onDismiss = { compareDepartures = false }) { option ->
@@ -472,7 +522,9 @@ fun RainRouteApp(
                 }
             }
             if (fullPage) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.settleIn(screen, fromY = 14.dp)) { content() }
+                }
             } else {
                 val fitForm = panelOpen && screen == Screen.SEARCH && mapVisible
                 val sheetSize = when {
@@ -484,27 +536,40 @@ fun RainRouteApp(
                     .onSizeChanged { sheetPixels = it.height }, color = MaterialTheme.colorScheme.background,
                     shape = RoundedCornerShape(topStart = if (mapVisible) 26.dp else 0.dp, topEnd = if (mapVisible) 26.dp else 0.dp),
                     shadowElevation = 6.dp) {
-                    if (!panelOpen && dock != null) {
-                        TripDock(dock.route, underway?.itinerary == dock) { openItinerary(dock) }
-                    } else if (!panelOpen && (screen == Screen.RESULTS || screen == Screen.SEARCH)) {
-                        PlannerDock(
-                            journey = if (screen == Screen.RESULTS) results?.request?.let(PlaceLabels::journey)
-                                else listOf(PlaceLabels.stop(searchForm.origin, searchForm.originPoint),
-                                    PlaceLabels.stop(searchForm.destination, searchForm.destinationPoint)).filter(String::isNotBlank).joinToString(" → "),
-                            results = screen == Screen.RESULTS, onResume = { panelOpen = true })
-                    } else if (!panelOpen) {
-                        TripLanding(results?.request, onPlan = { show(Screen.SEARCH) }, onResume = { show(Screen.RESULTS) }, onExample = {
-                            searchForm = SearchForm("서울역", "강남역 2호선", Point(37.5547, 126.9707), Point(37.4979, 127.0276))
-                            show(Screen.SEARCH)
-                        })
+                    if (!panelOpen) Column {
+                        SheetHandle(pulling, handlePull.then(handleTap))
+                        // A folded sheet rises into place, whichever of the three it is.
+                        Box(Modifier.settleIn(if (dock != null) Screen.DETAIL else screen, fromY = 14.dp)) {
+                            if (dock != null) {
+                                TripDock(dock.route, underway?.itinerary == dock) { openItinerary(dock) }
+                            } else if (screen == Screen.RESULTS || screen == Screen.SEARCH) {
+                                PlannerDock(
+                                    journey = if (screen == Screen.RESULTS) results?.request?.let(PlaceLabels::journey)
+                                        else listOf(PlaceLabels.stop(searchForm.origin, searchForm.originPoint),
+                                            PlaceLabels.stop(searchForm.destination, searchForm.destinationPoint)).filter(String::isNotBlank).joinToString(" → "),
+                                    results = screen == Screen.RESULTS, onResume = { panelOpen = true })
+                            } else {
+                                TripLanding(results?.request, radar.observation.takeIf { repository is BackendRainRouteRepository },
+                                    onRadar = { radar.open = true }, onPlan = { show(Screen.SEARCH) }, onResume = { show(Screen.RESULTS) }, onExample = {
+                                    searchForm = SearchForm("서울역", "강남역 2호선", Point(37.5547, 126.9707), Point(37.4979, 127.0276))
+                                    show(Screen.SEARCH)
+                                })
+                            }
+                        }
                     } else {
                         Column {
-                            SheetHeading(when (screen) {
-                                Screen.RESULTS -> "02  /  COMPARE ROUTES"
-                                Screen.DETAIL -> if (underway != null && underway.itinerary == trip) "03  /  TRIP IN PROGRESS" else "03  /  ITINERARY"
-                                else -> "01  /  PLAN TRIP"
-                            }, onBack = ::goBack) { panelOpen = false }
-                            Box(if (fitForm) Modifier.weight(1f, fill = false) else Modifier.fillMaxSize()) { content() }
+                            // The whole heading can be pulled; only the handle itself answers a tap.
+                            Column(handlePull) {
+                                SheetHandle(pulling, handleTap)
+                                SheetHeading(when (screen) {
+                                    Screen.RESULTS -> "02  /  COMPARE ROUTES"
+                                    Screen.DETAIL -> if (underway != null && underway.itinerary == trip) "03  /  TRIP IN PROGRESS" else "03  /  ITINERARY"
+                                    else -> "01  /  PLAN TRIP"
+                                }, stage, onBack = ::goBack) { panelOpen = false }
+                            }
+                            // A stage comes in from the side it lies on: the next from the right, the one before from the left.
+                            Box((if (fitForm) Modifier.weight(1f, fill = false) else Modifier.fillMaxSize())
+                                .settleIn(screen, fromX = if (forward) 28.dp else (-28).dp)) { content() }
                         }
                     }
                 }
@@ -518,6 +583,7 @@ fun RainRouteApp(
                 else -> AppTab.PLAN
             }, username, ::openTab)
         }
+    }
     }
     if (naming && screen == Screen.DETAIL && trip != null && username.isNotEmpty()) {
         SaveTripDialog(tripName(trip.route), saving, saveError, onDismiss = { if (!saving) naming = false }) { name ->

@@ -70,16 +70,26 @@ internal fun stepName(segment: RouteSegment) = when {
     }
 }
 
+// The step a trip has reached by the clock, `elapsed` whole minutes after it started.
+// Equal to the number of steps once the planned time is up: every step is behind.
+internal fun stepReached(route: Route, elapsed: Long): Int {
+    var end = 0L
+    return route.segments.indexOfFirst { end += it.minutes; elapsed < end }.let { if (it < 0) route.segments.size else it }
+}
+
 internal fun OpeningHours.tripLabel() = if (allDay) "Open 24 hours" else "Open until $closes"
 
-internal fun tripFacts(route: Route) = buildList {
+// The fare and the transfers, one fact each.
+internal fun tripFactList(route: Route) = buildList {
     if (route.fare > 0) add("₩%,d".format(Locale.ENGLISH, route.fare))
     add(when (route.transfers) {
         0 -> "No transfers"
         1 -> "1 transfer"
         else -> "${route.transfers} transfers"
     })
-}.joinToString(" · ")
+}
+
+internal fun tripFacts(route: Route) = tripFactList(route).joinToString(" · ")
 
 internal fun forecastFacts(route: Route) = buildList {
     if (route.rainMinutes != null) route.rainProbability?.let {

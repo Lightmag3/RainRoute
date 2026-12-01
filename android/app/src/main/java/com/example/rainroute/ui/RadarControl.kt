@@ -2,23 +2,25 @@ package com.example.rainroute.ui
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,8 +48,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.res.painterResource
-import com.example.rainroute.R
 import androidx.compose.ui.window.Dialog
 import com.example.rainroute.BuildConfig
 import com.example.rainroute.data.RadarPreview
@@ -54,11 +57,32 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
-private val radarTime = DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm", Locale.ENGLISH)
-    .withZone(ZoneId.of("Asia/Seoul"))
+private val seoul = ZoneId.of("Asia/Seoul")
+private val radarTime = DateTimeFormatter.ofPattern("MMM d, uuuu HH:mm", Locale.ENGLISH).withZone(seoul)
 
 internal fun radarTimeLabel(time: Instant): String = radarTime.format(time)
+
+// The time of a radar picture as the trip times are written: "5:45 PM".
+internal fun radarClock(time: Instant): String = time.atZone(seoul).format(tripClock)
+
+// What a radar picture says about the Seoul area as a whole.
+internal fun RadarPreview.skyLabel() = when {
+    cells.any { it in '1'..'3' } -> "Rain in the Seoul area"
+    cells.all { it == '4' } -> "No radar coverage"
+    else -> "No rain detected in observed areas"
+}
+
+// The radar as the rest of the screen sees it: whether its picture is open, and the
+// latest observation (never a forecast frame) for saying what the sky is doing now.
+internal class RadarState {
+    var open by mutableStateOf(false)
+    var observation by mutableStateOf<RadarPreview?>(null)
+}
+
+// KMA publishes a new radar picture every five minutes.
+private const val RADAR_REFRESH_MILLIS = 5 * 60_000L
 
 private val legend = listOf(
     "No rain" to Color(0xFFE6EDF0),
@@ -76,8 +100,8 @@ internal fun RadarControl(
     onReplayChange: (Boolean) -> Unit,
     load: suspend (Boolean, Int) -> RadarPreview,
     modifier: Modifier = Modifier,
+    state: RadarState = remember { RadarState() },
 ) {
-    var open by remember { mutableStateOf(false) }
     var requestedReplay by remember { mutableStateOf(replay) }
     var sliderMinutes by remember { mutableIntStateOf(0) }
     var leadMinutes by remember { mutableIntStateOf(0) }
@@ -85,38 +109,53 @@ internal fun RadarControl(
     var preview by remember { mutableStateOf<RadarPreview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var replayAvailable by remember { mutableStateOf<Boolean?>(null) }
-    var observation by remember { mutableStateOf<RadarPreview?>(null) }
     LaunchedEffect(requestedReplay, leadMinutes, refresh) {
         preview = null
-        if (leadMinutes == 0) observation = null
         error = null
         try {
             val frame = load(requestedReplay, leadMinutes)
             preview = frame
-            if (leadMinutes == 0) observation = frame
+            if (leadMinutes == 0) state.observation = frame
             replayAvailable = frame.replayAvailable
             onReplayChange(frame.replay)
         } catch (failure: RainRouteException) {
+            // The last observation stays on screen while a newer one is fetched, but not
+            // once fetching has failed: an old sky must not pass for the current one.
+            if (leadMinutes == 0) state.observation = null
             error = failure.message ?: "Could not load the radar data."
         }
     }
+    // Keeps the reading current while the app is open. Not while the picture is being
+    // looked at: it would be replaced under the user's eyes.
+    LaunchedEffect(state.open) {
+        while (!state.open) {
+            delay(RADAR_REFRESH_MILLIS)
+            if (leadMinutes == 0) refresh++
+        }
+    }
 
-    val current = observation
-    Surface(onClick = { open = true }, modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.ic_drop), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+    val current = state.observation
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = { state.open = true }, modifier = modifier,
+        color = colors.surfaceContainerLowest, shape = RoundedCornerShape(20.dp), shadowElevation = 2.dp) {
+        Row(Modifier.padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Pulses while the reading is a current observation.
+            LiveDot(when {
+                current != null -> colors.primary
+                error != null -> colors.error
+                else -> colors.onSurfaceVariant
+            }, pulsing = current != null)
             Text(when {
-                current != null -> "KMA ${if (current.replay) "replay" else "radar"} · ${current.validAt.atZone(ZoneId.of("Asia/Seoul")).format(tripClock)}"
+                current != null -> "KMA ${if (current.replay) "replay" else "radar"} · ${radarClock(current.validAt)}"
                 error == null -> "Loading radar…"
                 else -> "Radar unavailable"
             },
                 style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (!open) return
-    fun close() { open = false; sliderMinutes = 0; leadMinutes = 0 }
+    if (!state.open) return
+    fun close() { state.open = false; sliderMinutes = 0; leadMinutes = 0 }
     Dialog(onDismissRequest = ::close) {
         Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
             Column(
@@ -151,12 +190,9 @@ internal fun RadarControl(
                 when {
                     frame != null -> RadarObservation(frame)
                     problem != null -> Text(problem, color = MaterialTheme.colorScheme.error)
-                    else -> Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(Modifier.size(22.dp))
-                        Text("Loading observation…")
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Loading observation…", style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -184,20 +220,31 @@ private fun RadarObservation(frame: RadarPreview) {
             style = MaterialTheme.typography.bodyMedium,
             color = if (frame.replay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         )
-        Text(when {
-            frame.cells.any { it in '1'..'3' } -> "Rain in the Seoul area"
-            frame.cells.all { it == '4' } -> "No radar coverage"
-            else -> "No rain detected in observed areas"
-        }, style = MaterialTheme.typography.bodySmall)
+        Text(frame.skyLabel(), style = MaterialTheme.typography.bodySmall)
         if (frame.replay) Text("Applies to the next route search", style = MaterialTheme.typography.bodySmall)
     }
-    Text("Seoul area · North ↑", style = MaterialTheme.typography.labelMedium)
-    Image(
-        painter = remember(image) { BitmapPainter(image, filterQuality = FilterQuality.None) },
-        contentDescription = "Rainfall around Seoul on a 500 m grid",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.fillMaxWidth().height(200.dp)
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Seoul area · North ↑", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+        CapsText("500 m cells")
+    }
+    // The picture in a frame, its cells exactly as sent, with a faint graticule over them.
+    val frameShape = RoundedCornerShape(12.dp)
+    val rule = MaterialTheme.colorScheme.primary.copy(alpha = .12f)
+    Box(Modifier.fillMaxWidth().aspectRatio(frame.width.toFloat() / frame.height).clip(frameShape)
+        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), frameShape)) {
+        Image(
+            painter = remember(image) { BitmapPainter(image, filterQuality = FilterQuality.None) },
+            contentDescription = "Rainfall around Seoul on a 500 m grid",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize().drawWithContent {
+                drawContent()
+                for (i in 1..3) {
+                    drawLine(rule, Offset(size.width * i / 4, 0f), Offset(size.width * i / 4, size.height), 1.dp.toPx())
+                    drawLine(rule, Offset(0f, size.height * i / 4), Offset(size.width, size.height * i / 4), 1.dp.toPx())
+                }
+            }
+        )
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         legend.forEach { (label, color) ->
             Row(

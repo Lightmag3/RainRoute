@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.example.rainroute.R
 import com.example.rainroute.data.RainAvoidance
 import kotlin.math.roundToInt
 
@@ -95,13 +95,9 @@ fun ProfileScreen(
                     }
                 }
             }
-            OutlinedButton(
-                onClick = if (username.isEmpty()) onLogin else onLogout,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (username.isEmpty()) "Log in" else "Log out")
-            }
+            // Logging in is what a guest came for; logging out is only on offer.
+            if (username.isEmpty()) PrimaryButton("Log in", onLogin, compact = true, icon = R.drawable.ic_person)
+            else SecondaryButton("Log out", onLogout, Modifier.fillMaxWidth(), compact = true)
         }
 
         RouteCard {

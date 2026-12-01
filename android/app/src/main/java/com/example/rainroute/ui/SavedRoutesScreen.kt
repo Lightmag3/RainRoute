@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -85,7 +84,7 @@ fun SavedRoutesScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                PrimaryButton("Find a route", onFindRoute)
+                PrimaryButton("Find a route", onFindRoute, icon = R.drawable.ic_search)
             }
         } else if (savedRoutes.isNotEmpty()) {
             LazyColumn(
@@ -122,12 +121,12 @@ fun SavedRoutesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(durationLabel(saved.route.totalMinutes), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                            Button(onClick = { onOpen(saved) }, shape = RoundedCornerShape(12.dp)) { Text("Open itinerary") }
+                            PrimaryButton("Open itinerary", { onOpen(saved) }, fill = false, compact = true, icon = R.drawable.ic_list)
                         }
                     }
                 }
                 // Under the list: where the rain numbers come from.
-                item { TextButton(onClick = onFindRoute) { Text("+ Find a new route") } }
+                item { TonalButton("Find a new route", onFindRoute, icon = R.drawable.ic_search) }
                 savedRoutes.mapNotNull { it.route.rainSource }.distinct().forEach { item { RainCredit(it) } }
             }
         }

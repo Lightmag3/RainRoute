@@ -360,6 +360,45 @@ class AppFlowTest {
     }
 
     @Test
+    fun theRecommendedRouteStartsFromTheListOnlyWhenLeavingNow() {
+        search()
+        button("Refresh routes").performClick()
+        waitFor(bestRoute)
+        assertEquals(2, repository.routeSearches)
+
+        // Straight from the list into the trip, on its first step.
+        button("Start trip").performClick()
+        compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
+        compose.onNodeWithText("Now").assertExists()
+        // While it is under way the list does not offer to start another.
+        button("Back").performClick()
+        button("Start trip").assertDoesNotExist()
+        tab("Plan").performClick()
+        button("End trip").performClick()
+
+        // A trip planned for later is opened and read, not started.
+        button("Back").performClick()
+        button("Back").performClick()
+        button("Change").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
+        button("Find routes").performClick()
+        waitFor(bestRoute)
+        button("Start trip").assertDoesNotExist()
+    }
+
+    @Test
+    fun pullingTheHeadingDownFoldsTheSheetAndTheDockOpensItAgain() {
+        search()
+        compose.onNodeWithText("02  /  COMPARE ROUTES").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 120.dp.toPx()), durationMillis = 200)
+        }
+        compose.onNodeWithText(bestRoute).assertDoesNotExist()
+        button("Show routes").performClick()
+        compose.onNodeWithText(bestRoute).assertIsDisplayed()
+    }
+
+    @Test
     fun exampleTripIsEditableBeforeItsFirstLookup() {
         button("Try an example trip").performClick()
         compose.onNodeWithText("From").assertTextContains("Seoul Station")

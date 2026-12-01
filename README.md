@@ -4,9 +4,9 @@ RainRoute is an Android app that finds public-transit and walking routes in Seou
 
 It is a team project for the mobile app development course (모바일앱개발). The Android interface requests English map labels and displays Kakao station names using [Seoul Metro’s station-by-line directory](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do), e.g. **Heukseok Station (Line 9)**. Other Korean place names and suggestion addresses show a romanized spelling alongside the original. This works offline and does not change the name or coordinates used for routing. Provider instructions outside the recognized place names can still be in Korean.
 
-![RainRoute on a Pixel emulator: plan, enter stops, compare routes, inspect an itinerary, view the map, recheck rain, manage preferences and reopen saved trips](docs/screenshots/english-walkthrough.png)
+![RainRoute on a Pixel emulator: plan, enter stops, compare routes and start one, read an itinerary, follow a trip in progress, view the map, reopen saved trips and set preferences](docs/screenshots/english-walkthrough.png)
 
-The **Navy Umbrella** walkthrough shows a Seoul Station → Gangnam trip from the local route server on a Pixel emulator. The library card uses sample data. The preview draws a labelled schematic from route geometry; a Kakao key registered for the app’s package enables street maps.
+The **Navy Umbrella** walkthrough shows a Seoul Station → Gangnam trip on a Pixel emulator, using the app’s sample data (`FakeRainRouteRepository`) rather than a live search. The radar reading in the map header appears only with the route server. Without a Kakao key the map is a labelled schematic drawn from route geometry; a key registered for the app’s package enables street maps.
 
 ## What it does
 

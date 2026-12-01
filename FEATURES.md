@@ -11,8 +11,10 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 | Part | What it does |
 |---|---|
 | Map | The planning sheets leave a map viewport above them. In map view, drag or pinch the live map, or use zoom and recenter controls. The map stays flat and north-up. |
-| Navigation | **Plan**, **Saved** and **Profile** are labeled bottom tabs. The map landing page offers a new trip, an editable example or the last search. The radar chip in the map header opens area conditions, distinct from a route’s rain estimate. |
-| Map and sheets | Plan, Compare and Itinerary use bottom sheets with a **View map** action. A compact summary reopens the current form, results or itinerary. Saved trips and account settings have their own pages. |
+| Navigation | **Plan**, **Saved** and **Profile** are labeled bottom tabs. The map landing page offers a new trip, an editable example or the last search, and a line with what the radar currently shows. The radar chip in the map header opens area conditions, distinct from a route’s rain estimate; its dot pulses while the reading is a current observation, and the reading is fetched again every five minutes. |
+| Map and sheets | Plan, Compare and Itinerary use bottom sheets with a three-part progress track and a **View map** action. Swiping the sheet’s heading down (or tapping its handle) folds it to the map; swiping the handle up or tapping it opens it again. A compact summary reopens the current form, results or itinerary. Saved trips and account settings have their own pages. |
+| Buttons | One main action per screen is filled navy with an icon (Find routes, Start trip, Recheck rain, Open itinerary); the action beside it is outlined (Save route, End trip); small actions inside a heading are tinted (View map, Swap stops). A button that records something done (**Route saved**) is tinted, not greyed out. |
+| Motion | Changing stage slides the new content in from the side it lies on; reordered routes move to their new places. While routes load, outlines of the cards stand in for them. Decoration that moves by itself (rain over the map, the sweep and route pulse on the schematic, pulsing dots) stops when the system’s animations are off. |
 | Back button | Goes back one step inside the panel. With the panel folded on a route, Back first brings the route details back. With nothing open, Back leaves the app. |
 | Rotation and settings | Turning the phone, switching dark mode, or changing the font size, bold text, display size or language keeps everything as it was (search, results, login, saved routes). |
 
@@ -30,7 +32,8 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 - Cards show duration, exposure, fare when known, transfers, shortcut hours and a journey bar proportional to step durations. Rainy steps are striped. The meter fills one umbrella per two wet minutes (rounded up), plus one for moderate rain or two for heavy rain, capped at five. Dry trips show five outlines; unknown rain is explicitly labelled and has no meter.
 - When no route could be ranked by rain, the results explain that they are sorted by duration, mark the first as “Fastest” rather than “Recommended”, and show the provider’s reason when available.
 - Routes through a building that is closed or has unknown opening hours are left out (see Indoor shortcuts).
-- Tapping a route opens it and draws it on the map.
+- Tapping a route opens it and draws it on the map. The featured route also has **Start trip**, which opens it with the trip already under way; it is offered only for a search that leaves now, while no other trip is in progress.
+- The refresh control beside the filters searches again. After five minutes a leave-now answer says how old it is and the control is highlighted.
 - Cards include estimated arrival and show the date for an overnight trip. Returning from a route keeps the results list position; a new search or changed ranking starts at the top.
 - An arrival deadline filters trips starting now and departures the server recommends within the next 30 minutes; it is not a timetable lookup for the last train of the day. Compare departure times shows the returned options against the baseline on the same wet-minutes scale when those values differ. Missing estimates have no bar. Choosing a departure uses the supplied route without asking Kakao for it again.
 
@@ -38,8 +41,10 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 
 - A pinned itinerary header shows the destination, duration, times, fare and transfers. Below it are the journey bar, rain advice and actual steps. Supported Kakao ride descriptions list the service and station pair instead of repeating generic “Subway” labels.
 - **On the map**, the selected route is fitted to the visible area. Subway is sand, bus green, walking grey, indoor paths pale blue and rainy stretches navy. A green dot marks the start and a red dot the destination. Decorative rain follows the system animation setting. If live tiles are unavailable, a labelled illustration shows the route geometry when available; tap its label for diagnostics.
+- The steps are a rail in each step’s colour: solid for a ride, dotted for walking and waiting, dashed in the rain. **Map key** lists only the kinds of step this route has.
 - **Save route** and **Start trip** stay in the itinerary footer. Signing in to save opens the naming dialog for the original trip. After a successful save, the button reads **Route saved**. While traveling, the footer offers **End trip** and **Recheck rain**; leaving and returning to Plan retains the active trip.
-- The rainfall graph shows the server’s timeline when available. Start trip and Recheck rain use elapsed minutes to reassess the remaining steps against live radar, including for a saved route.
+- While traveling, the status card shows elapsed against planned time with a marker on the journey bar, the steps behind fade, and the step the schedule has reached is marked **Now**. This follows the clock, not GPS. Once the planned time is up the card says so and **End trip** becomes the main action.
+- The rainfall graph shows the server’s timeline when available, with its peak marked. Start trip and Recheck rain use elapsed minutes to reassess the remaining steps against live radar, including for a saved route; while a trip is under way this is also repeated every five minutes.
 
 ## Saved routes
 

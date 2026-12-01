@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -13,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -114,18 +112,10 @@ fun LoginScreen(
         PrimaryButton(
             text = if (isLoading) "Please wait…" else "Log in",
             onClick = { onLogin(username, password) },
-            enabled = canSubmit
-        )
-        OutlinedButton(
-            onClick = { onRegister(username, password) },
             enabled = canSubmit,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text("Sign up", style = MaterialTheme.typography.labelLarge)
-        }
+            busy = isLoading
+        )
+        SecondaryButton("Sign up", { onRegister(username, password) }, Modifier.fillMaxWidth(), enabled = canSubmit)
 
         Text(
             "Your account stays on this phone. Passwords are saved only as a one-way hash.",

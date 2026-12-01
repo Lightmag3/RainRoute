@@ -12,6 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -20,8 +25,6 @@ import com.example.rainroute.data.*
 import com.example.rainroute.R
 import com.example.rainroute.data.rain.RainRouteException
 import java.time.LocalDateTime
-import android.os.SystemClock
-import kotlinx.coroutines.delay
 
 @Composable
 internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepository, arriveBy: LocalDateTime?,
@@ -40,7 +43,12 @@ internal fun TimingDialog(request: SearchRequest, repository: RainRouteRepositor
             if (arriveBy != null) item { Text(tripTimeLabel(null, arriveBy), style = MaterialTheme.typography.titleSmall) }
             when {
                 error != null -> item { Text(error!!, color = MaterialTheme.colorScheme.error) }
-                answer == null -> item { CircularProgressIndicator() }
+                answer == null -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Comparing departures…", style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    }
+                }
                 else -> {
                     if (answer.note != null || answer.options.isEmpty()) item {
                         Text(answer.note ?: "No alternative departure recommended.")
@@ -94,45 +102,72 @@ private fun WetMinutes(minutes: Int?, largest: Int?) {
     }
 }
 
+// The rain rate along the trip, minute by minute, as a filled trace on a ruled panel.
 @Composable
 internal fun RouteRainGraph(route: Route) {
     RouteCard {
-        Text("Rain along the route", style = MaterialTheme.typography.titleSmall)
         val samples = route.rainTimeline
         val peak = samples.maxOf { it.rate }
         val duration = maxOf(route.totalMinutes.toDouble(), samples.maxOf { it.minute }, 1.0)
-        val color = MaterialTheme.colorScheme.primary
-        val axis = MaterialTheme.colorScheme.outlineVariant
+        val trace = MaterialTheme.colorScheme.primary
+        val rule = MaterialTheme.colorScheme.outlineVariant
+        val caption = MaterialTheme.colorScheme.onSurfaceVariant
         val description = "Rainfall over ${route.totalMinutes} min, peak ${rainRateLabel(peak)}"
-        Canvas(Modifier.fillMaxWidth().height(64.dp).semantics { contentDescription = description }) {
-            drawLine(axis, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx())
-            var previous: Offset? = null
-            samples.forEach {
-                val point = Offset((it.minute / duration * size.width).toFloat(),
-                    (size.height - it.rate / peak.coerceAtLeast(1.0) * size.height).toFloat())
-                previous?.let { from -> drawLine(color, from, point, 2.dp.toPx()) }
-                drawCircle(color, 2.dp.toPx(), point)
-                previous = point
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Rain along the route", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            CapsText("Peak ${rainRateLabel(peak)}", color = trace)
+        }
+        Canvas(Modifier.fillMaxWidth().height(84.dp).semantics { contentDescription = description }) {
+            val base = size.height - 1.dp.toPx()
+            val ceiling = 6.dp.toPx()
+            val dashes = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx()))
+            for (i in 1..3) {
+                val y = base - (base - ceiling) * i / 3
+                drawLine(rule, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashes)
+            }
+            drawLine(rule, Offset(0f, base), Offset(size.width, base), 2.dp.toPx())
+            val points = samples.map {
+                Offset((it.minute / duration * size.width).toFloat(),
+                    (base - it.rate / peak.coerceAtLeast(1.0) * (base - ceiling)).toFloat())
+            }
+            if (points.size >= 2) {
+                val fill = Path().apply {
+                    moveTo(points.first().x, base)
+                    points.forEach { lineTo(it.x, it.y) }
+                    lineTo(points.last().x, base)
+                    close()
+                }
+                drawPath(fill, Brush.verticalGradient(listOf(trace.copy(alpha = .3f), Color.Transparent), ceiling, base))
+                points.zipWithNext { from, to -> drawLine(trace, from, to, 2.dp.toPx(), StrokeCap.Round) }
+            }
+            points.forEach { drawCircle(trace, 2.dp.toPx(), it) }
+            // The heaviest moment stands out.
+            if (peak > 0) samples.indexOfFirst { it.rate == peak }.takeIf { it >= 0 }?.let {
+                drawCircle(trace.copy(alpha = .25f), 6.dp.toPx(), points[it])
+                drawCircle(trace, 3.dp.toPx(), points[it])
             }
         }
-        Text("0–${route.totalMinutes} min · Peak ${rainRateLabel(peak)}", style = MaterialTheme.typography.bodySmall)
+        Row {
+            Text("0 min", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = caption)
+            Text(durationLabel(route.totalMinutes), style = MaterialTheme.typography.labelSmall, color = caption)
+        }
     }
 }
 
+// The trip under way: time against the plan, the journey bar with a marker where the
+// schedule has got to, and the rain still ahead.
 @Composable
-internal fun TravelStatus(started: Long, duration: Int, estimate: Exposure?, error: String?) {
-    val elapsed by produceState(initialValue = 0L, started) {
-        while (true) {
-            val ms = (SystemClock.elapsedRealtime() - started).coerceAtLeast(0)
-            value = ms / 60_000
-            delay(60_000 - ms % 60_000)
-        }
-    }
+internal fun TravelStatus(route: Route, elapsed: Long, arrived: Boolean, estimate: Exposure?, error: String?) {
+    val colors = MaterialTheme.colorScheme
+    val duration = route.totalMinutes
     RouteCard(highlighted = true) {
-        StageLabel("ON THE WAY")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LiveDot(colors.primary, pulsing = !arrived)
+            StageLabel(if (arrived) "PLANNED TIME IS UP" else "ON THE WAY")
+        }
         Text("$elapsed min elapsed · ${durationLabel(duration)} planned", style = MaterialTheme.typography.titleMedium)
-        if (duration > 0) LinearProgressIndicator(progress = { (elapsed.toFloat() / duration).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth())
+        if (duration > 0) JourneyBar(route, progress = (elapsed.toFloat() / duration).coerceIn(0f, 1f))
+        if (arrived) Text("You should be arriving. End the trip when you are there.", style = MaterialTheme.typography.bodyMedium)
         Text("Rain on your remaining steps", style = MaterialTheme.typography.labelLarge)
         when {
             estimate != null -> {
@@ -144,10 +179,10 @@ internal fun TravelStatus(started: Long, duration: Int, estimate: Exposure?, err
                 estimate.observedAt?.let { Text("Radar: ${radarTimeLabel(it)} KST", style = MaterialTheme.typography.bodySmall) }
                 estimate.rainSource?.let { RainCredit(it) }
             }
-            error != null -> Text(error, color = MaterialTheme.colorScheme.error)
+            error != null -> Text(error, color = colors.error)
             else -> Text("Checking remaining steps…")
         }
-        Text("Based on time since you started, not GPS.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Based on time since you started, not GPS. Rechecked every 5 min.", style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant)
     }
 }
