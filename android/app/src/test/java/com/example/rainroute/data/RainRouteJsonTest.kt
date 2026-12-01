@@ -149,4 +149,21 @@ class RainRouteJsonTest {
             originPoint = Point(37.5089, 126.9636), destinationPoint = Point(37.4979, 127.0276))
         assertEquals(request, RainRouteJson.request(JSONObject(RainRouteJson.request(request).toString())))
     }
+
+    @Test
+    fun aRadarPictureSaysWhereItLiesWhenTheServerSendsItsCorners() {
+        val picture = JSONObject("""{"observed_at": "2025-07-01T08:40:00Z", "replay": false, "replay_available": true,
+            "width": 2, "height": 2, "cells": "0124", "valid_at": "2025-07-01T08:45:00Z", "lead_minutes": 5,
+            "rain_source": "KMA radar data, processed by RainRoute"}""")
+        // An older server: the picture is still good for the radar dialog.
+        assertNull(RadarPreview.parse(picture).bounds)
+        picture.put("bounds", JSONObject("""{"north_west": {"lat": 37.8, "lon": 126.7}, "north_east": {"lat": 37.8, "lon": 127.3},
+            "south_west": {"lat": 37.3, "lon": 126.7}, "south_east": {"lat": 37.3, "lon": 127.3}}"""))
+        val bounds = RadarPreview.parse(picture).bounds!!
+        assertEquals(Point(37.8, 126.7), bounds.northWest)
+        assertEquals(Point(37.3, 127.3), bounds.southEast)
+        // The middle of the picture is the middle of its four corners.
+        assertEquals(37.55, bounds.at(.5, .5).lat, 1e-9)
+        assertEquals(127.0, bounds.at(.5, .5).lon, 1e-9)
+    }
 }

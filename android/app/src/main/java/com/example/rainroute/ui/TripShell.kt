@@ -187,7 +187,9 @@ internal fun TripLanding(last: SearchRequest?, radar: RadarPreview?, onRadar: ()
 }
 
 @Composable
-internal fun TripDock(route: Route, active: Boolean, onResume: () -> Unit) {
+internal fun TripDock(route: Route, active: Boolean, onResume: () -> Unit,
+    // Under way and followed: how far along the plan the traveller is (0 to 1), and whether by position.
+    progress: Float? = null, located: Boolean = false) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,11 +200,18 @@ internal fun TripDock(route: Route, active: Boolean, onResume: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("${durationLabel(route.totalMinutes)} · ${tripName(route)}", style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (active) "Open for remaining-trip rain" else rainAdvice(route), style = MaterialTheme.typography.bodySmall)
+                Text(when {
+                    !active -> rainAdvice(route)
+                    progress != null -> {
+                        val left = kotlin.math.ceil((1f - progress) * route.totalMinutes).toInt().coerceAtLeast(0)
+                        "${durationLabel(left)} to go · ${if (located) "live position" else "by the clock"}"
+                    }
+                    else -> "Open for remaining-trip rain"
+                }, style = MaterialTheme.typography.bodySmall)
             }
             PrimaryButton("Show itinerary", onResume, fill = false, compact = true, icon = R.drawable.ic_list)
         }
-        JourneyBar(route)
+        JourneyBar(route, progress = progress.takeIf { active })
         if (!active) route.rainSource?.let { RainCredit(it) }
     }
 }

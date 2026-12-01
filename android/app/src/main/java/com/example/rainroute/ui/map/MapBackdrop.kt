@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -39,16 +40,24 @@ import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.rain.Point
 import com.example.rainroute.ui.LocalAmbientMotion
 import com.example.rainroute.ui.PlaceLabels
+import com.example.rainroute.ui.RainFrame
+import com.example.rainroute.ui.SCRUB_COLOR
+import com.example.rainroute.ui.rainAreaColor
 import com.example.rainroute.ui.segmentColor
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
 
+// The traveller on the map: where they are taken to be, the route line behind them, and
+// whether that comes from a position fix (otherwise from the clock).
+internal data class MapTraveller(val point: Point, val behind: List<Point>, val located: Boolean)
+
 // No map tiles are available here. The streets, river and park are illustrative; the
 // route line, its end points and the distance rings around the middle of the trip come
 // from geographic data. Keep that distinction visible on the sketch.
 @Composable
-internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, coveredTop: Dp, retry: (() -> Unit)?) {
+internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, coveredTop: Dp, retry: (() -> Unit)?,
+    rain: RainFrame? = null, traveller: MapTraveller? = null, marker: Point? = null) {
     val path = remember(route) { route?.segments.orEmpty().flatMap { it.path } }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val street = if (dark) Color(0xFF344359) else Color.White
@@ -62,6 +71,8 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
         PlaceLabels.stop(it.destination, it.destinationPoint)) } }
     var info by remember { mutableStateOf(false) }
     val drawn = route != null && path.size >= 2
+    val ground = if (dark) Color(0xFF192333) else Color(0xFFE9EDF3)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     // With nothing chosen a beam sweeps the sketch; a chosen route carries a pulse from
     // its start to its end. Neither moves when decoration may not (see LocalAmbientMotion).
     val turn = if (LocalAmbientMotion.current) rememberInfiniteTransition(label = "sketch").animateFloat(0f, 1f,
@@ -82,12 +93,15 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
             // Fit the route into the part that can be seen: lat/lon to pixels, north up.
             var position: ((Point) -> Offset)? = null
             var metersPerPixel = 0.0
-            if (drawn) {
-                val left = path.minOf { it.lon }; val right = path.maxOf { it.lon }
-                val north = path.maxOf { it.lat }; val south = path.minOf { it.lat }
+            // Without a route, rain is shown for the whole area the radar picture covers.
+            val corners = if (drawn) path else rain?.preview?.bounds?.let { listOf(it.northWest, it.northEast, it.southWest, it.southEast) }
+            if (corners != null) {
+                val left = corners.minOf { it.lon }; val right = corners.maxOf { it.lon }
+                val north = corners.maxOf { it.lat }; val south = corners.minOf { it.lat }
                 val lonScale = cos(Math.toRadians((north + south) / 2))
-                val scale = min(w * .76 / ((right - left) * lonScale).coerceAtLeast(.00001),
-                    visible * .72 / (north - south).coerceAtLeast(.00001))
+                val across = ((right - left) * lonScale).coerceAtLeast(.00001)
+                val down = (north - south).coerceAtLeast(.00001)
+                val scale = if (drawn) min(w * .76 / across, visible * .72 / down) else maxOf(w / across, visible / down)
                 metersPerPixel = METERS_PER_DEGREE / scale
                 position = { p -> Offset((center.x + (p.lon - (left + right) / 2) * lonScale * scale).toFloat(),
                     (center.y + ((north + south) / 2 - p.lat) * scale).toFloat()) }
@@ -104,7 +118,27 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
             }.orEmpty()
             val northMark = textMeasurer.measure("N", ringStyle)
 
-            val steps = position?.let { place ->
+            fun line(points: List<Point>, place: (Point) -> Offset, closed: Boolean, into: Path = Path()) = into.apply {
+                points.forEachIndexed { i, point ->
+                    val p = place(point)
+                    if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+                }
+                if (closed) close()
+            }
+            // Each area of rain with the dry places inside it left open.
+            val wet = position?.let { place ->
+                rain?.areas.orEmpty().map { area ->
+                    Path().apply {
+                        fillType = PathFillType.EvenOdd
+                        line(area.outline, place, true, this)
+                        area.holes.forEach { line(it, place, true, this) }
+                    } to rainAreaColor(area.level)
+                }
+            }.orEmpty()
+            val behind = position?.let { place -> traveller?.behind?.takeIf { it.size >= 2 }?.let { line(it, place, false) } }
+            val me = position?.let { place -> traveller?.point?.let(place) }
+            val picked = position?.let { place -> marker?.let(place) }
+            val steps = position?.takeIf { drawn }?.let { place ->
                 route!!.segments.filter { it.path.size >= 2 }.map { step ->
                     Path().apply {
                         step.path.forEachIndexed { i, point ->
@@ -114,7 +148,7 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
                     } to segmentColor(step)
                 }
             }.orEmpty()
-            val measure = position?.let { place ->
+            val measure = position?.takeIf { drawn }?.let { place ->
                 PathMeasure().apply {
                     setPath(Path().apply {
                         path.forEachIndexed { i, point ->
@@ -125,14 +159,14 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
                 }
             }
             val pulse = Path()
-            val ends = position?.let { place -> listOf(place(path.first()), place(path.last())) }
+            val ends = position?.takeIf { drawn }?.let { place -> listOf(place(path.first()), place(path.last())) }
             val tags = if (ends != null && names != null) names.map { name ->
                 textMeasurer.measure(name, labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     constraints = Constraints(maxWidth = (w * .4f).toInt()))
             } else emptyList()
 
             onDrawBehind {
-                drawRect(if (dark) Color(0xFF192333) else Color(0xFFE9EDF3))
+                drawRect(ground)
                 drawOval(if (dark) Color(0xFF233B37) else Color(0xFFDCE7DC), Offset(w * .12f, h * .17f), Size(w * .23f, h * .11f))
                 drawPath(river, if (dark) Color(0xFF2C415E) else Color(0xFFCAD8EA), style = Stroke(32.dp.toPx()))
                 repeat(8) { i ->
@@ -146,6 +180,7 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
                         (if (i % 2 == 0) 4.dp else 2.dp).toPx())
                 }
 
+                wet.forEach { (area, color) -> drawPath(area, color) }
                 rings.forEachIndexed { index, radius ->
                     drawCircle(scan.copy(alpha = .26f / (1f + index * .5f)), radius, center, style = Stroke(1.dp.toPx(),
                         pathEffect = if (index % 2 == 1) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())) else null))
@@ -168,7 +203,7 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
                 }
 
                 if (!drawn) {
-                    turn?.value?.let { drawSweep(center, rings.last(), it * 360f, scan) }
+                    if (wet.isEmpty()) turn?.value?.let { drawSweep(center, rings.last(), it * 360f, scan) }
                     return@onDrawBehind
                 }
                 steps.forEach { (line, color) ->
@@ -184,11 +219,24 @@ internal fun MapSketch(route: Route?, request: SearchRequest?, problem: String, 
                         drawPath(pulse, Color.White.copy(alpha = .9f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
+                // What is behind the traveller fades into the ground.
+                behind?.let { drawPath(it, ground.copy(alpha = .62f), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)) }
                 ends?.forEachIndexed { index, pin ->
                     drawCircle(Color.White, 8.dp.toPx(), pin)
                     drawCircle(if (index == 0) Color(0xFF529568) else Color(0xFFC35F65), 5.5.dp.toPx(), pin)
                     // The name goes on the side of its pin that faces away from the rest of the trip.
                     tags.getOrNull(index)?.let { drawTag(it, pin, pin.x >= ends[1 - index].x, w, labelBackground, labelEdge) }
+                }
+                picked?.let {
+                    drawCircle(Color.White, 7.5.dp.toPx(), it)
+                    drawCircle(SCRUB_COLOR, 5.dp.toPx(), it)
+                }
+                // The traveller: navy from a position fix, grey while it is only the clock.
+                me?.let {
+                    val ink = if (traveller?.located == true) scan else quiet
+                    drawCircle(ink.copy(alpha = .2f), 16.dp.toPx(), it)
+                    drawCircle(Color.White, 9.dp.toPx(), it)
+                    drawCircle(ink, 6.dp.toPx(), it)
                 }
             }
         })

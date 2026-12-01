@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,9 @@ import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.RainRouteException
 import com.example.rainroute.data.rain.distance
+import com.example.rainroute.travel.Locating
+import com.example.rainroute.travel.RouteLine
+import com.example.rainroute.travel.TripFix
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -70,7 +74,7 @@ private const val RECHECK_MILLIS = 5 * 60_000L
 // One route, step by step. While it is open it is also drawn on the map, each part
 // in the colour of its dot here.
 @Composable
-fun RouteDetailScreen(
+internal fun RouteDetailScreen(
     route: Route,
     request: SearchRequest,
     departure: LocalDateTime?,
@@ -82,9 +86,22 @@ fun RouteDetailScreen(
     onStart: () -> Unit,
     onEnd: () -> Unit,
     arrival: LocalDateTime?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Where the traveller is taken to be. Null while the trip only knows when it started.
+    fix: TripFix? = null,
+    locating: Locating = Locating.OFF,
+    onAllowLocation: (() -> Unit)? = null,
+    // Null where the stand-in traveller is not offered.
+    demoWalk: Boolean? = null,
+    onDemoWalk: (Boolean) -> Unit = {},
+    onFindAgain: (() -> Unit)? = null,
+    // The minute of the trip picked on the rain graph, shown on the map as well.
+    scrub: Double? = null,
+    onScrub: ((Double?) -> Unit)? = null
 ) {
     val list = rememberLazyListState()
+    val line = remember(route) { RouteLine(route) }
+    val place by rememberUpdatedState(fix)
     val haptics = LocalHapticFeedback.current
     var showLegend by rememberSaveable(route.id) { mutableStateOf(false) }
     var refresh by remember(route, travelStarted) { mutableIntStateOf(0) }
@@ -95,7 +112,8 @@ fun RouteDetailScreen(
             // The first check of a trip brings its status into view; a later one, by
             // hand or by itself, leaves the list where the traveller has scrolled it.
             if (refresh == 0) list.scrollToItem(0)
-            val elapsed = (SystemClock.elapsedRealtime() - travelStarted).coerceAtLeast(0L) / 60000.0
+            // How far into the plan the traveller is: by position when it is known, else by the clock.
+            val elapsed = place?.let { it.seconds / 60 } ?: ((SystemClock.elapsedRealtime() - travelStarted).coerceAtLeast(0L) / 60000.0)
             try { check = repository.exposure(route.segments, elapsedMinutes = elapsed) }
             catch (e: RainRouteException) { checkError = e.message ?: "Could not recheck rain." }
         }
@@ -109,7 +127,8 @@ fun RouteDetailScreen(
             delay(60_000 - ms % 60_000)
         }
     }
-    val arrived = travelStarted != null && route.totalMinutes > 0 && elapsed >= route.totalMinutes
+    val arrived = travelStarted != null && route.totalMinutes > 0 &&
+        (fix?.let { it.seconds >= line.totalSeconds - 1 } ?: (elapsed >= route.totalMinutes))
     // The radar moves on while the traveller does, so the answer is fetched again without
     // being asked for, until the planned time is up.
     LaunchedEffect(route, travelStarted, arrived) {
@@ -120,7 +139,7 @@ fun RouteDetailScreen(
     }
     val coveredMinutes = route.segments.filter { it.covered }.sumOf { it.minutes }
     // The step the schedule has reached. Past the last one, every step is done.
-    val current = if (travelStarted == null) -1 else stepReached(route, elapsed)
+    val current = if (travelStarted == null) -1 else fix?.let { line.stepAt(it.seconds) } ?: stepReached(route, elapsed)
 
     Column(modifier = modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -140,7 +159,11 @@ fun RouteDetailScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (travelStarted != null) item { TravelStatus(route, elapsed, arrived, check, checkError) }
+            if (travelStarted != null) item {
+                TravelStatus(route, elapsed, arrived, check, checkError, fix,
+                    fix?.takeIf { line.totalSeconds > 0 }?.let { (it.seconds / line.totalSeconds).toFloat() },
+                    locating, onAllowLocation, demoWalk, onDemoWalk, onFindAgain)
+            }
             if (otherTripActive) item { Text("Another trip is in progress. Resume it to recheck rain or end it.",
                 style = MaterialTheme.typography.bodyMedium) }
             // Under way, the bar is part of the status above, with a marker on it.
@@ -175,7 +198,7 @@ fun RouteDetailScreen(
                 }
             }
 
-            if (route.rainMinutes != null && route.rainTimeline.isNotEmpty()) item { RouteRainGraph(route) }
+            if (route.rainMinutes != null && route.rainTimeline.isNotEmpty()) item { RouteRainGraph(route, scrub, onScrub) }
             val rainSource = route.rainSource
             if (rainSource != null) {
                 item { RainCredit(rainSource) }

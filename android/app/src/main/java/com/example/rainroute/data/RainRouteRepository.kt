@@ -8,6 +8,8 @@ interface RainRouteRepository {
     suspend fun login(username: String, password: String): Boolean
     suspend fun register(username: String, password: String): Boolean
     fun logout() {}
+    // The account that was still logged in when the app was last closed, or null.
+    suspend fun restoreSession(): String? = null
 
     // Places that match what the user has typed so far, best match first.
     // Empty when nothing matches or the lookup fails: it is only a help while typing.

@@ -4,6 +4,8 @@ import java.time.Instant
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.kma.KmaGateway
 import kr.rainroute.radar.domain.Pixel
+import kr.rainroute.radar.service.CoordinateLookup
+import kr.rainroute.route.domain.Point
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -20,17 +22,35 @@ data class RadarPreview(
     val leadMinutes: Int = 0,
     val validAt: Instant = observedAt,
     val rainSource: String = RAIN_SOURCE,
+    // Where the picture is on the ground, for drawing it on a map. Null when not worked out.
+    val bounds: RadarBounds? = null,
 )
+
+// The corners of the picture's outer edge. Between them the 500 m grid is close enough to
+// even that a cell can be placed by its share of the way across and down.
+data class RadarBounds(val northWest: Point, val northEast: Point, val southWest: Point, val southEast: Point)
 
 internal object RadarPreviewArea {
     const val west = 1236
     const val south = 1536
     const val width = 104
     const val height = 96
+
+    // A value belongs to the pixel's centre, so the picture's edge is half a cell beyond its outermost values.
+    fun bounds(coordinates: CoordinateLookup): RadarBounds {
+        val left = west - .5; val right = west + width - .5
+        val bottom = south - .5; val top = south + height - .5
+        return RadarBounds(
+            coordinates.position(Pixel(left, top)), coordinates.position(Pixel(right, top)),
+            coordinates.position(Pixel(left, bottom)), coordinates.position(Pixel(right, bottom)),
+        )
+    }
 }
 
 @RestController
-class MadRadarController(private val kma: KmaGateway) {
+class MadRadarController(private val kma: KmaGateway, coordinates: CoordinateLookup) {
+    private val bounds = RadarPreviewArea.bounds(coordinates)
+
     @GetMapping("/api/mad/radar")
     fun radar(
         @RequestParam(defaultValue = "false") replay: Boolean,
@@ -60,7 +80,7 @@ class MadRadarController(private val kma: KmaGateway) {
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(RadarPreview(grid.time, replay, kma.replayAvailable, area.width, area.height,
-                cells, leadMinutes, grid.time.plusSeconds(60L * leadMinutes)))
+                cells, leadMinutes, grid.time.plusSeconds(60L * leadMinutes), bounds = bounds))
     }
 
     private fun level(rate: Double): Char = when {

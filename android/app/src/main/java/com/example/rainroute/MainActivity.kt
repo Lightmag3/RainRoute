@@ -1,5 +1,6 @@
 package com.example.rainroute
 
+import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
 import com.example.rainroute.data.RainRouteRepository
+import com.example.rainroute.travel.DeviceTravel
 import com.example.rainroute.ui.theme.RainRouteTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +38,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Asked when a trip starts: where the phone is, to follow the trip, and notifications, to
+    // warn about rain ahead. Whatever the answer, the trip goes on.
+    private val tripRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        travel.permissionAnswered()
+    }
+
+    private val travel: DeviceTravel by lazy {
+        DeviceTravel(this) { location ->
+            fun missing(permission: String) = checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+            val wanted = buildList {
+                // Precise and approximate are asked for together, as Android requires.
+                if (location && missing(Manifest.permission.ACCESS_FINE_LOCATION)) {
+                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+                if (missing(Manifest.permission.POST_NOTIFICATIONS)) add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            if (wanted.isNotEmpty()) tripRequest.launch(wanted.toTypedArray())
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Location may have been allowed or taken away in Settings meanwhile.
+        travel.permissionAnswered()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestDebugNetworkPermission()
@@ -45,6 +74,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     RainRouteApp(
                         repository = repository,
+                        travel = travel,
                         modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
                     )
                 }

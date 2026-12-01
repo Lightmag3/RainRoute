@@ -89,7 +89,8 @@ If the server sends a calibrated `rain_probability`, the route card and detail s
 
 - **Arrive by** sends `arrive_by` to `POST /api/mad/timing`, with no fixed departure. Results use the server’s deadline-matching routes. **Compare departure times** shows the planned route and the alternatives the server actually offers, with bars for estimated minutes in rain (not probabilities). An arrival search reuses its timing response while the rain preference matches. Selecting an option opens its returned itinerary without another route lookup.
 - The route detail graph plots `rain_timeline` samples in elapsed minutes and mm/h.
-- **Start trip** in route detail starts an elapsed-time clock (not GPS tracking). **Recheck rain** sends the same segments and elapsed minutes to `POST /api/mad/exposure` for the remaining trip.
+- **Start trip** in route detail follows the trip with the phone’s position when location is allowed (GPS fixes matched to the route line), and with the plan’s clock when it is not or when there is no fix. The trip keeps running with the screen off and warns by notification about three minutes before a step in the rain. **Recheck rain** sends the same segments and how far along the traveller is to `POST /api/mad/exposure` for the remaining trip; this also happens by itself every five minutes.
+- **Show rain on the map** in the radar picture draws the radar’s rain areas over the map with a time slider and play. Touching the rain graph of a route marks that minute on the route and moves the rain on the map to it. This needs the `bounds` of `GET /api/mad/radar`.
 - **Saved → route menu → Commute alerts & widget** selects one route and a weekday departure time in Seoul. Add **RainRoute · Commute rain** from Android’s widget picker. It refreshes for the next departure and can be tapped to refresh manually. Optional notifications request a fresh `/exposure` estimate about 20 minutes before departure; Android background scheduling and network availability affect delivery. Removing the commute, deleting its saved route, or logging out clears the widget data and reminders.
 
 ## Tests
@@ -125,6 +126,6 @@ backend/tools/                         covered-walkway data generator
 
 ## Still to do
 
-- The login is not kept when the app closes (accounts and saved routes are); the user logs in again.
+- A trip under way is not kept if the app is force-stopped.
 - Indoor shortcuts exist only in the mock data.
 - The hand-made list of covered walkways is empty so far.

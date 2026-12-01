@@ -8,7 +8,12 @@ import java.net.URI
 import java.net.URLEncoder
 import java.time.format.DateTimeParseException
 import java.time.LocalDateTime
+import android.database.sqlite.SQLiteException
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
@@ -21,6 +26,7 @@ internal class BackendRainRouteRepository(
     private val local: LocalRainRouteStore = LocalRainRouteStore(context.applicationContext)
 ) : RainRouteRepository {
     private val storageDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val storage = CoroutineScope(SupervisorJob() + storageDispatcher)
 
     override suspend fun suggestPlaces(query: String): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
         val text = query.trim()
@@ -82,7 +88,20 @@ internal class BackendRainRouteRepository(
         local.register(username, password)
     }
 
-    override fun logout() = local.logout()
+    // Logged out at once. Forgetting the login on disk takes its turn behind the storage
+    // work already under way, and ahead of a login that follows.
+    override fun logout() {
+        local.leave()
+        storage.launch {
+            try {
+                local.logout()
+            } catch (failure: SQLiteException) {
+                Log.e("RainRoute", "Could not forget the login", failure)
+            }
+        }
+    }
+
+    override suspend fun restoreSession() = withContext(storageDispatcher) { local.restoreSession() }
 
     override suspend fun getPreferences(username: String) = withContext(storageDispatcher) {
         local.getPreferences(username)

@@ -12,10 +12,13 @@ import org.json.JSONObject
 
 // Accounts, preferences and saved routes on the phone (SQLite). Passwords are kept only as
 // salted PBKDF2 hashes. databaseName = null gives a throwaway in-memory database (tests).
+//
+// Versions: 1 accounts and saved routes; 2 the day a route was saved; 3 who is logged in.
 internal class LocalRainRouteStore(
     context: Context,
     databaseName: String? = "rainroute.db"
-) : SQLiteOpenHelper(context, databaseName, null, 2) {
+) : SQLiteOpenHelper(context, databaseName, null, 3) {
+    // Who is logged in. Also kept in the session table, so that it outlasts the app's process.
     @Volatile private var account: String? = null
     private val random = SecureRandom()
 
@@ -43,11 +46,31 @@ internal class LocalRainRouteStore(
             )
         """.trimIndent())
         db.execSQL("CREATE INDEX saved_route_owner ON saved_route(username, id)")
+        db.execSQL(SESSION_TABLE)
     }
 
+    // One step per version, so a database of any earlier version is brought up to date.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2) { "Unsupported RainRoute database migration: $oldVersion to $newVersion" }
-        db.execSQL("ALTER TABLE saved_route ADD COLUMN saved_on TEXT")
+        check(oldVersion in 1..2 && newVersion == 3) { "Unsupported RainRoute database migration: $oldVersion to $newVersion" }
+        if (oldVersion < 2) db.execSQL("ALTER TABLE saved_route ADD COLUMN saved_on TEXT")
+        if (oldVersion < 3) db.execSQL(SESSION_TABLE)
+    }
+
+    // The account that was logged in when the app was last open, logged in again. Null when
+    // nobody was, or they logged out.
+    fun restoreSession(): String? {
+        account?.let { return it }
+        val name = readableDatabase.query("session", arrayOf("username"), null, null, null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        account = name
+        return name
+    }
+
+    private fun remember(username: String) {
+        account = username
+        val values = ContentValues().apply { put("id", 1); put("username", username) }
+        writableDatabase.insertWithOnConflict("session", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     fun login(username: String, password: String): Boolean {
@@ -57,7 +80,7 @@ internal class LocalRainRouteStore(
         ).use { cursor ->
             cursor.moveToFirst() && MessageDigest.isEqual(cursor.getBlob(1), hash(password, cursor.getBlob(0)))
         }
-        if (valid) account = username
+        if (valid) remember(username)
         return valid
     }
 
@@ -70,12 +93,19 @@ internal class LocalRainRouteStore(
             put("password_hash", hash(password, salt))
         }
         val created = writableDatabase.insertWithOnConflict("account", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L
-        if (created) account = username
+        if (created) remember(username)
         return created
     }
 
-    fun logout() {
+    // Nobody is logged in from here on. This much needs no storage, so it can be done at
+    // once from the screen; `logout` also makes it last.
+    fun leave() {
         account = null
+    }
+
+    fun logout() {
+        leave()
+        writableDatabase.delete("session", null, null)
     }
 
     fun getPreferences(username: String): Preferences {
@@ -134,6 +164,16 @@ internal class LocalRainRouteStore(
     fun deleteSavedRoute(username: String, id: Int) {
         if (account != username) return
         writableDatabase.delete("saved_route", "username = ? AND id = ?", arrayOf(username, id.toString()))
+    }
+
+    private companion object {
+        // At most one row. It goes when its account does.
+        val SESSION_TABLE = """
+            CREATE TABLE session (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                username TEXT NOT NULL REFERENCES account(username) ON DELETE CASCADE
+            )
+        """.trimIndent()
     }
 
     private fun credentialsValid(username: String, password: String) =

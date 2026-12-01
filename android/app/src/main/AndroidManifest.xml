@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Following a trip in progress. Both are asked for when a trip starts and neither is
+         needed: without them the trip follows the clock. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
 
     <application
         android:name=".RainRouteApplication"
@@ -18,6 +24,9 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/commute_widget_info" />
         </receiver>
+        <!-- Listens for the phone's position while a trip is under way, started from the open app. -->
+        <service android:name=".travel.TripService" android:exported="false" android:foregroundServiceType="location" />
+        <receiver android:name=".travel.TripActionReceiver" android:exported="false" />
         <!-- Preserve in-memory login and search state across configuration changes. -->
         <activity
             android:name=".MainActivity"
