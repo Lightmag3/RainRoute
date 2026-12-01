@@ -1,10 +1,36 @@
 package com.example.rainroute.ui
 
 import com.example.rainroute.data.Route
+import com.example.rainroute.data.RouteSegment
+import com.example.rainroute.data.SegmentType
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDateTime
 
 class RainLabelsTest {
+    @Test fun compareDurationAndKnownWetMinutesWithoutTreatingMissingRadarAsDry() {
+        val first = Route("a", "Walk", 30, 2, 0, 0, emptyList())
+        assertEquals("4 min faster · 3 min more in rain vs. first route",
+            routeTradeoff(first.copy(totalMinutes = 26, rainMinutes = 5), first))
+        assertEquals("Same duration vs. first route", routeTradeoff(first.copy(rainMinutes = null), first))
+    }
+
+    @Test
+    fun theStepReachedFollowsTheScheduleAndEndsPastTheLastStep() {
+        fun step(minutes: Int) = RouteSegment(SegmentType.WALK, "", minutes, 0)
+        // A step of no length (a transfer on the spot) is never the current one.
+        val route = Route("r", "Route", 15, 0, 0, 0, listOf(step(5), step(0), step(10)))
+        assertEquals(listOf(0, 0, 2, 2, 3, 3), listOf(0L, 4L, 5L, 14L, 15L, 90L).map { stepReached(route, it) })
+        assertEquals(0, stepReached(route.copy(segments = emptyList()), 0))
+    }
+
+    @Test
+    fun estimatedArrivalIdentifiesOvernightTrips() {
+        val departure = LocalDateTime.of(2026, 12, 31, 23, 35)
+        assertEquals("Est. arrival 11:50 PM", estimatedArrival(departure, 15))
+        assertEquals("Est. arrival 12:15 AM · Jan 1", estimatedArrival(departure, 40))
+    }
+
     @Test
     fun umbrellaMeterDistinguishesUnknownDryAndHeavierRain() {
         val route = Route("r", "Route", 40, null, 0, 0, emptyList())

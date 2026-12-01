@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -13,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +32,7 @@ import com.example.rainroute.R
 // Opened from the profile, the saved routes or when saving a route. Never required: Back leaves it.
 @Composable
 fun LoginScreen(
+    reason: String,
     errorMessage: String?,
     isLoading: Boolean,
     onLogin: (String, String) -> Unit,
@@ -71,9 +70,10 @@ fun LoginScreen(
                 )
             }
         }
-        Text("Log in", style = MaterialTheme.typography.headlineSmall)
+        StageLabel("RAINROUTE  /  ACCOUNT")
+        Text(reason, style = MaterialTheme.typography.headlineMedium)
         Text(
-            "You don't need an account. Log in to save routes and keep your settings in your account.",
+            "Keep routes and rain preferences on this phone. You can always plan a trip without an account.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -110,20 +110,12 @@ fun LoginScreen(
         }
 
         PrimaryButton(
-            text = "Log in",
+            text = if (isLoading) "Please wait…" else "Log in",
             onClick = { onLogin(username, password) },
-            enabled = canSubmit
-        )
-        OutlinedButton(
-            onClick = { onRegister(username, password) },
             enabled = canSubmit,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text("Sign up", style = MaterialTheme.typography.labelLarge)
-        }
+            busy = isLoading
+        )
+        SecondaryButton("Sign up", { onRegister(username, password) }, Modifier.fillMaxWidth(), enabled = canSubmit)
 
         Text(
             "Your account stays on this phone. Passwords are saved only as a one-way hash.",

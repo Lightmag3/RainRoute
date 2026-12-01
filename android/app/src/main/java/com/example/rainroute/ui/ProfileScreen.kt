@@ -13,18 +13,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.example.rainroute.R
 import com.example.rainroute.data.RainAvoidance
 import kotlin.math.roundToInt
 
@@ -47,7 +51,13 @@ fun ProfileScreen(
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ScreenHeader("Profile", onBack)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BackButton(onBack)
+            Column {
+                StageLabel("ACCOUNT  /  PREFERENCES")
+                Text("Profile", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
 
         RouteCard {
             Row(
@@ -85,22 +95,22 @@ fun ProfileScreen(
                     }
                 }
             }
-            OutlinedButton(
-                onClick = if (username.isEmpty()) onLogin else onLogout,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (username.isEmpty()) "Log in" else "Log out")
-            }
+            // Logging in is what a guest came for; logging out is only on offer.
+            if (username.isEmpty()) PrimaryButton("Log in", onLogin, compact = true, icon = R.drawable.ic_person)
+            else SecondaryButton("Log out", onLogout, Modifier.fillMaxWidth(), compact = true)
         }
 
         RouteCard {
             RainAvoidanceSlider(rainAvoidance, onRainAvoidanceChange)
         }
 
-        RouteCard {
-            Text("How we estimate rain", style = MaterialTheme.typography.titleSmall)
-            HOW_IT_WORKS.forEachIndexed { index, line ->
+        var explain by rememberSaveable { mutableStateOf(false) }
+        RouteCard(onClick = { explain = !explain }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("How we estimate rain", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(if (explain) "Hide" else "Read", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            if (explain) HOW_IT_WORKS.forEachIndexed { index, line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "${index + 1}.",

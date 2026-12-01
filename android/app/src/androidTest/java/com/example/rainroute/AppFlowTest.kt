@@ -5,7 +5,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -30,6 +29,8 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.matcher.ViewMatchers.withId
 import com.example.rainroute.data.FakeRainRouteRepository
 import com.example.rainroute.data.RainAvoidance
 import com.example.rainroute.data.RainRouteRepository
@@ -41,6 +42,9 @@ import com.example.rainroute.data.Exposure
 import com.example.rainroute.data.RainMoment
 import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SegmentType
+import com.example.rainroute.data.rain.RainRouteException
+import com.example.rainroute.data.rain.Point
+import com.example.rainroute.ui.seoulNow
 import com.example.rainroute.ui.theme.RainRouteTheme
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -51,9 +55,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
-// The app works like a map app: it opens on the map, the buttons at the top open the
-// functions in a panel under them, and logging in is only asked for when the user
-// wants something that belongs to an account (saved routes).
+// Exercise the map, trip sheets and bottom tabs. Sign-in is only required for saved trips.
 // Uses the mock repository, so it needs no API keys. Demo account: demo / 1234.
 class AppFlowTest {
 
@@ -71,10 +73,16 @@ class AppFlowTest {
         var lastSearch: SearchRequest? = null
         var routeSearches = 0
         var recommendations: List<TimingOption> = emptyList()
+        var baseline: List<Route> = emptyList()
+        var timingError: String? = null
+        val timingRequests = mutableListOf<Pair<SearchRequest, LocalDateTime?>>()
         val rechecks = mutableListOf<Pair<List<RouteSegment>, Double>>()
 
-        override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?) =
-            TimingResult(emptyList(), recommendations, null)
+        override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult {
+            timingRequests.add(search to arriveBy)
+            timingError?.let { throw RainRouteException(it) }
+            return TimingResult(baseline, recommendations, null)
+        }
 
         override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure {
             rechecks.add(segments to elapsedMinutes)
@@ -104,9 +112,7 @@ class AppFlowTest {
         compose.onNodeWithText("1:15 PM → 1:30 PM", substring = true).assertIsDisplayed()
         scrollTo("Rain along the route")
         compose.onNodeWithContentDescription("Rainfall over 15 min, peak 4.2 mm/h").assertExists()
-        scrollTo("Start trip")
         button("Start trip").performClick()
-        scrollTo("Recheck rain")
         button("Recheck rain").performClick()
         compose.onNodeWithText("강수 정보 없음").assertExists()
         compose.runOnIdle {
@@ -127,8 +133,8 @@ class AppFlowTest {
         }
     }
 
-    // A button at the top: 길찾기 shows its name, 저장 and 프로필 only an icon.
-    private fun top(name: String) =
+    // A labeled destination in the bottom navigation.
+    private fun tab(name: String) =
         compose.onNode((hasText(name) or hasContentDescription(name)) and isSelectable())
 
     // A button in the panel, and not a title or top button with the same text.
@@ -179,7 +185,7 @@ class AppFlowTest {
 
     // From the profile screen to the login screen, and log in there.
     private fun logInFromProfile(username: String, password: String) {
-        top("Profile").performClick()
+        tab("Profile").performClick()
         button("Log in").performClick()
         logIn(username, password)
     }
@@ -191,10 +197,10 @@ class AppFlowTest {
     }
 
     private fun search() {
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNodeWithText("From").performTextInput("집")
         compose.onNodeWithText("To").performTextInput("학교")
-        button("Find routes").performScrollTo().performClick()
+        button("Find routes").assertIsDisplayed().performClick()
         waitFor(bestRoute)
     }
 
@@ -204,11 +210,13 @@ class AppFlowTest {
     }
 
     @Test
-    fun appOpensOnTheMapWithTheButtonsOnTop() {
+    fun mapLandingOffersPlanningAndTheThreeDestinations() {
         compose.onNodeWithContentDescription("Map").assertIsDisplayed()
-        top("Find a route").assertIsDisplayed().assertIsNotSelected()
-        top("Saved routes").assertIsDisplayed()
-        top("Profile").assertIsDisplayed()
+        tab("Plan").assertIsDisplayed().assertIsSelected()
+        button("Find a route").assertIsDisplayed()
+        button("Try an example trip").assertIsDisplayed()
+        tab("Saved").assertIsDisplayed()
+        tab("Profile").assertIsDisplayed()
         // There is no separate "map" button, no panel yet, and certainly no login screen.
         assertTrue(compose.onAllNodes(hasText("Map") and isSelectable()).fetchSemanticsNodes().isEmpty())
         assertTrue(!isShown("Find routes"))
@@ -217,8 +225,8 @@ class AppFlowTest {
 
     @Test
     fun searchFormOnlyAsksWhereAndWhen() {
-        top("Find a route").performClick()
-        compose.onNodeWithText("Find a route").assertIsDisplayed()
+        tab("Plan").performClick()
+        compose.onNodeWithText("Your trip").assertIsDisplayed()
         compose.onNodeWithText("From").assertIsDisplayed()
         compose.onNodeWithText("To").assertIsDisplayed()
         button("Leave now").assertIsDisplayed()
@@ -227,23 +235,28 @@ class AppFlowTest {
     }
 
     @Test
-    fun departureTimeIsChosenWithTheArrowsAndResetWithLeaveNow() {
-        top("Find a route").performClick()
-        // Leaving now: nothing to reset, and no going back into the past.
-        button("Leave now").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Earlier hour").assertIsNotEnabled()
+    fun editingTheTimeIsTransactionalAndCanResetToNow() {
+        tab("Plan").performClick()
+        button("Change").performClick()
+        compose.onNodeWithContentDescription("5 minutes earlier").assertIsNotEnabled()
+        compose.onNodeWithText("Arrive by").performClick()
+        compose.onNodeWithContentDescription("Choose time of day").performClick()
+        Espresso.onView(withId(android.R.id.button1)).perform(click())
+        button("Cancel").performClick()
+        button("Leave now").assertIsDisplayed()
 
-        compose.onNodeWithContentDescription("Later hour").performClick()
-        button("Leave now").assertIsEnabled()
-        compose.onNodeWithContentDescription("Earlier hour").assertIsEnabled()
-
-        button("Leave now").performClick()
-        button("Leave now").assertIsNotEnabled()
+        button("Change").performClick()
+        compose.onNodeWithContentDescription("5 minutes later").performClick()
+        button("Apply time").performClick()
+        button("Change").performClick()
+        button("Reset to now").performClick()
+        button("Apply time").performClick()
+        button("Leave now").assertIsDisplayed()
     }
 
     @Test
     fun typingAPlaceListsMatchingPlacesAndTappingOneFillsItIn() {
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNodeWithText("To").performTextInput("Gangnam")
         waitFor("Gangnam-gu Office")
         compose.onNodeWithText("To").performTextReplacement("")
@@ -281,17 +294,19 @@ class AppFlowTest {
 
     @Test
     fun theSearchUsesThePickedPlaceTheTimeAndTheProfileSetting() {
-        top("Profile").performClick()
+        tab("Profile").performClick()
         dragRainSlider(toTheRight = true)
         button("Back").performClick()
 
-        top("Find a route").performClick()
-        compose.onNodeWithContentDescription("Later hour").performClick()
+        tab("Plan").performClick()
+        button("Change").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
         compose.onNodeWithText("From").performTextInput("흑석")
         waitFor("Heukseok Station (Line 9)")
         compose.onNodeWithText("Heukseok Station (Line 9)").performClick()
         compose.onNodeWithText("To").performTextInput("학교")
-        button("Find routes").performScrollTo().performClick()
+        button("Find routes").assertIsDisplayed().performClick()
         waitFor(bestRoute)
 
         val sent = repository.lastSearch!!
@@ -310,16 +325,163 @@ class AppFlowTest {
     @Test
     fun routeSearchCarriesOnAfterVisitingTheProfile() {
         search()
-        top("Profile").performClick()
+        tab("Profile").performClick()
         button("Back").performClick()
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNodeWithText(bestRoute).assertIsDisplayed()
+    }
+
+    @Test
+    fun backFromAnAlternativeKeepsItsCardInView() {
+        search()
+        scrollTo("Walk all the way")
+        compose.onNodeWithText("Walk all the way").performClick()
+        button("Back").performClick()
+        compose.onNodeWithText("Walk all the way").assertIsDisplayed()
+    }
+
+    @Test
+    fun mapAndTabsResumeTheTripWithoutStartingAnother() {
+        search()
+        button("View map").performClick()
+        button("Show routes").assertIsDisplayed().performClick()
+        compose.onNodeWithText(bestRoute).performClick()
+        button("Start trip").assertIsDisplayed().performClick()
+        button("Back").performClick()
+        scrollTo("Walk all the way")
+        compose.onNodeWithText("Walk all the way").performClick()
+        button("Resume current trip").performClick()
+        compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
+        tab("Profile").performClick()
+        tab("Plan").performClick()
+        button("End trip").assertIsDisplayed().performClick()
+        button("Start trip").assertIsDisplayed()
+        assertEquals(1, repository.routeSearches)
+    }
+
+    @Test
+    fun theRecommendedRouteStartsFromTheListOnlyWhenLeavingNow() {
+        search()
+        button("Refresh routes").performClick()
+        waitFor(bestRoute)
+        assertEquals(2, repository.routeSearches)
+
+        // Straight from the list into the trip, on its first step.
+        button("Start trip").performClick()
+        compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
+        compose.onNodeWithText("Now").assertExists()
+        // While it is under way the list does not offer to start another.
+        button("Back").performClick()
+        button("Start trip").assertDoesNotExist()
+        tab("Plan").performClick()
+        button("End trip").performClick()
+
+        // A trip planned for later is opened and read, not started.
+        button("Back").performClick()
+        button("Back").performClick()
+        button("Change").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
+        button("Find routes").performClick()
+        waitFor(bestRoute)
+        button("Start trip").assertDoesNotExist()
+    }
+
+    @Test
+    fun pullingTheHeadingDownFoldsTheSheetAndTheDockOpensItAgain() {
+        search()
+        compose.onNodeWithText("02  /  COMPARE ROUTES").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 120.dp.toPx()), durationMillis = 200)
+        }
+        compose.onNodeWithText(bestRoute).assertDoesNotExist()
+        button("Show routes").performClick()
+        compose.onNodeWithText(bestRoute).assertIsDisplayed()
+    }
+
+    @Test
+    fun exampleTripIsEditableBeforeItsFirstLookup() {
+        button("Try an example trip").performClick()
+        compose.onNodeWithText("From").assertTextContains("Seoul Station")
+        compose.onNodeWithText("To").assertTextContains("Gangnam Station (Line 2)")
+        assertEquals(0, repository.routeSearches)
+        button("Find routes").performClick()
+        waitFor(bestRoute)
+        assertEquals(Point(37.5547, 126.9707), repository.lastSearch!!.originPoint)
+        assertEquals(Point(37.4979, 127.0276), repository.lastSearch!!.destinationPoint)
+    }
+
+    @Test
+    fun arriveBySearchKeepsSwappedCoordinatesAndReusesOnlyMatchingRecommendations() {
+        val route = Route("direct", "Direct train", 35, 6, 1500, 0, emptyList(), rainScore = 6.0)
+        val later = seoulNow().plusMinutes(15)
+        repository.baseline = listOf(route)
+        repository.recommendations = listOf(TimingOption(later, later.plusMinutes(32),
+            route.copy(id = "sheltered", name = "Sheltered train", totalMinutes = 32, rainMinutes = 1), emptyList()))
+        tab("Plan").performClick()
+        button("Swap stops").assertIsNotEnabled()
+        compose.onNodeWithText("From").performTextInput("흑석")
+        waitFor("Heukseok Station (Line 9)")
+        compose.onNodeWithText("Heukseok Station (Line 9)").performClick()
+        compose.onNodeWithText("To").performTextInput("강남")
+        waitFor("Gangnam Station (Line 2)")
+        compose.onNodeWithText("Gangnam Station (Line 2)").performClick()
+        button("Swap stops").performClick()
+        compose.onNodeWithText("From").assertTextContains("Gangnam Station (Line 2)")
+        compose.onNodeWithText("To").assertTextContains("Heukseok Station (Line 9)")
+        button("Change").performClick()
+        compose.onNodeWithText("Arrive by").performClick()
+        compose.onNodeWithText("Tomorrow").performClick()
+        button("Apply time").performClick()
+        button("Find routes").assertIsDisplayed().performClick()
+        waitFor("Direct train")
+
+        val (sent, deadline) = repository.timingRequests.single()
+        assertNull(sent.departure)
+        assertEquals(seoulNow().toLocalDate().plusDays(1), deadline!!.toLocalDate())
+        assertEquals("강남역 2호선", sent.origin)
+        assertEquals(Point(37.4979, 127.0276), sent.originPoint)
+        assertEquals("흑석역 9호선", sent.destination)
+        assertEquals(Point(37.5089, 126.9636), sent.destinationPoint)
+        button("Compare departure times").performClick()
+        compose.onNodeWithText("As planned · Direct train").assertIsDisplayed()
+        button("Close").performClick()
+        assertEquals(1, repository.timingRequests.size)
+        button("Rain priority: Medium").performClick()
+        compose.onNodeWithText("High").performClick()
+        button("Compare departure times").performClick()
+        compose.onNodeWithText("Sheltered train").performClick()
+        compose.onNodeWithContentDescription("Map, Sheltered train").assertIsDisplayed()
+        assertEquals(listOf(sent to deadline, sent.copy(rainAvoidance = RainAvoidance.HIGH) to deadline), repository.timingRequests)
+        assertEquals(0, repository.routeSearches)
+    }
+
+    @Test
+    fun deadlineErrorsCanBeRetriedAndEmptyResultsPreserveTheForm() {
+        repository.timingError = "Server unavailable"
+        tab("Plan").performClick()
+        compose.onNodeWithText("From").performTextInput("Home")
+        compose.onNodeWithText("To").performTextInput("Work")
+        button("Change").performScrollTo().performClick()
+        compose.onNodeWithText("Arrive by").performClick()
+        button("Apply time").performClick()
+        button("Find routes").assertIsDisplayed().performClick()
+        waitFor("Server unavailable")
+        repository.timingError = null
+        button("Try again").performClick()
+        waitFor("No routes by this time")
+        assertEquals(repository.timingRequests.first(), repository.timingRequests.last())
+        assertEquals(2, repository.timingRequests.size)
+        assertEquals(0, repository.routeSearches)
+        button("Edit trip").performClick()
+        compose.onNodeWithText("From").assertTextContains("Home")
+        compose.onNodeWithText("To").assertTextContains("Work")
+        compose.onNodeWithText("Arrive by", substring = true).assertExists()
     }
 
     @Test
     fun backOnAFoldedRouteBringsItsDetailsBack() {
         searchAndOpenBestRoute()
-        compose.onNodeWithContentDescription("Hide panel").performClick()
+        button("View map").performClick()
         Espresso.pressBack()
         scrollTo("Take Bus 7016 from 집")
         compose.onNodeWithText("Take Bus 7016 from 집").assertIsDisplayed()
@@ -328,8 +490,8 @@ class AppFlowTest {
     @Test
     fun cancellingLoginFromAFoldedRouteKeepsTheRouteOnTheMap() {
         searchAndOpenBestRoute()
-        compose.onNodeWithContentDescription("Hide panel").performClick()
-        top("Saved routes").performClick() // a guest is asked to log in
+        button("View map").performClick()
+        tab("Saved").performClick() // a guest is asked to log in
         compose.onNodeWithText("ID").assertIsDisplayed()
 
         button("Back").performClick()
@@ -344,7 +506,7 @@ class AppFlowTest {
         compose.onNodeWithText("Walk + Bus 7016").performClick()
         scrollTo("Covered shopping arcade, 200 m")
         compose.onNodeWithText("Covered shopping arcade, 200 m").assertIsDisplayed()
-        compose.onNodeWithText("Covered · 4 min out of the rain").assertIsDisplayed()
+        compose.onNodeWithText("Covered · 4 min out of the rain").performScrollTo().assertIsDisplayed()
         // The open part of the same walk still counts its rain, and says how heavy it is.
         compose.onNodeWithText("In the rain: 6 min · light rain (max 2.4 mm/h)").performScrollTo().assertIsDisplayed()
     }
@@ -385,13 +547,13 @@ class AppFlowTest {
     }
 
     @Test
-    fun foldingThePanelKeepsTheRouteAndTheTopButtonBringsItBack() {
+    fun mapDockKeepsTheRouteAndReopensTheItinerary() {
         searchAndOpenBestRoute()
-        compose.onNodeWithContentDescription("Hide panel").performClick()
+        button("View map").performClick()
         assertTrue(!isShown("Take Bus 7016 from 집"))
         compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
 
-        top("Find a route").performClick()
+        button("Show itinerary").performClick()
         scrollTo("Take Bus 7016 from 집")
         compose.onNodeWithText("Take Bus 7016 from 집").assertIsDisplayed()
     }
@@ -399,33 +561,39 @@ class AppFlowTest {
     @Test
     fun guestCanOpenARouteButSavingAsksForLoginAndComesBack() {
         searchAndOpenBestRoute()
-        // Only saving needs an account.
-        scrollTo("Log in to save this route")
-        button("Log in to save this route").performClick()
+        button("Save route").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Log in to save this trip").assertIsDisplayed()
         logIn("demo", "1234")
 
-        // Back on the same route, which can now be saved.
-        compose.waitUntil(WAIT_MILLIS) { !isShown("Password") }
-        scrollTo("Save route")
-        button("Save route").performClick()
-        button("Back").performClick()
-        top("Saved routes").performClick()
-        waitFor("Open")
+        // Continue the original save action instead of asking the user to find it again.
+        waitFor("Save this trip")
+        button("Save").performClick()
+        waitFor("Route saved")
+        button("Route saved").assertIsNotEnabled()
+        tab("Saved").performClick()
+        waitFor("Open itinerary")
         compose.onNodeWithText("집 → 학교").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manage $bestRoute").performClick()
         button("Rename").performClick()
         compose.onNodeWithText("Name").performTextReplacement("Rainy-day commute")
         button("Save").performClick()
         compose.onNodeWithText("Rainy-day commute").assertIsDisplayed()
-        button("Open").performClick()
+        button("Open itinerary").performClick()
         compose.onNodeWithContentDescription("Map, $bestRoute").assertIsDisplayed()
         button("Back").performClick()
+        compose.onNodeWithContentDescription("Manage Rainy-day commute").performClick()
         button("Delete").performClick()
+        button("Keep route").performClick()
+        compose.onNodeWithText("Rainy-day commute").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Manage Rainy-day commute").performClick()
+        button("Delete").performClick()
+        button("Delete route").performClick()
         compose.onNodeWithText("No saved routes yet.").assertIsDisplayed()
     }
 
     @Test
     fun savedAsGuestAsksForLoginThenOpens() {
-        top("Saved routes").performClick()
+        tab("Saved").performClick()
         compose.onNodeWithText("ID").assertIsDisplayed()
 
         logIn("demo", "1234")
@@ -435,27 +603,28 @@ class AppFlowTest {
 
     @Test
     fun backFromLoginKeepsTheGuestAndWhatWasTyped() {
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNodeWithText("From").performTextInput("집")
-        top("Profile").performClick()
+        Espresso.closeSoftKeyboard()
+        tab("Profile").performClick()
         button("Log in").performClick()
         compose.onNodeWithText("ID").assertIsDisplayed()
 
         button("Back").performClick()
         compose.onNodeWithText("You're not logged in.").assertIsDisplayed()
         button("Back").performClick()
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNodeWithText("From").assertTextContains("집")
     }
 
     @Test
     fun systemBackFoldsThePanel() {
-        top("Profile").performClick()
+        tab("Profile").performClick()
         compose.onNodeWithText("You're not logged in.").assertIsDisplayed()
 
         Espresso.pressBack()
         assertTrue(!isShown("You're not logged in."))
-        top("Profile").assertIsNotSelected()
+        tab("Profile").assertIsNotSelected()
     }
 
     @Test
@@ -472,32 +641,32 @@ class AppFlowTest {
 
     @Test
     fun profileIsAPageOfItsOwn() {
-        top("Profile").performClick()
+        tab("Profile").performClick()
         compose.onNodeWithText("You're not logged in.").assertIsDisplayed()
-        // The buttons over the map are gone while the page is open.
-        assertTrue(compose.onAllNodes(hasText("Find a route") and isSelectable()).fetchSemanticsNodes().isEmpty())
+        tab("Profile").assertIsSelected()
+        button("View map").assertDoesNotExist()
 
         button("Back").performClick()
-        top("Find a route").assertIsDisplayed()
+        tab("Plan").assertIsDisplayed()
         assertTrue(!isShown("You're not logged in."))
     }
 
     @Test
     fun logInAndLogOutOnTheProfilePage() {
         logInFromProfile("demo", "1234")
-        // Back on the profile page, and the profile button now shows the first letter.
+        // The bottom tab identifies the signed-in account even when the profile page is closed.
         waitFor("Log out")
         button("Back").performClick()
-        top("Profile").assert(hasText("D"))
+        tab("Profile").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Signed in as demo"))
 
-        top("Profile").performClick()
+        tab("Profile").performClick()
         button("Log out").performClick()
         compose.onNodeWithText("You're not logged in.").assertIsDisplayed()
     }
 
     @Test
     fun rainPreferenceIsSetOnTheProfileAndKeptByTheAccount() {
-        top("Profile").performClick()
+        tab("Profile").performClick()
         assertRainAvoidance("Medium")
         setRainAvoidance(RainAvoidance.HIGH)
         assertRainAvoidance("High")
@@ -526,35 +695,37 @@ class AppFlowTest {
         search()
         compose.onNode(hasText("Recommended") and hasText(bestRoute)).assertExists()
 
+        button("Rain priority: Medium").performClick()
         compose.onNodeWithText("Lowest").performClick()
         compose.onNode(hasText("Recommended") and hasText("Building shortcut")).assertExists()
+        button("Rain priority: Lowest").performClick()
         compose.onNodeWithText("Medium").performClick()
         compose.onNode(hasText("Recommended") and hasText(bestRoute)).assertExists()
 
         // All the way to the left the travel time counts most, so the quicker route
         // through the building wins although it has 3 minutes of light rain.
-        top("Profile").performClick()
+        tab("Profile").performClick()
         dragRainSlider(toTheRight = false)
         assertRainAvoidance("Lowest")
         compose.onNodeWithText("Recommends fast routes, even with quite a lot of rain.").assertIsDisplayed()
         button("Back").performClick()
 
         // The routes on the screen are in the new order straight away, without a new search.
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNode(hasText("Recommended") and hasText("Building shortcut")).assertExists()
         assertEquals(RainAvoidance.MEDIUM, repository.lastSearch!!.rainAvoidance)
 
         button("Back").performClick()
-        button("Find routes").performScrollTo().performClick()
+        button("Find routes").assertIsDisplayed().performClick()
         compose.waitUntil(WAIT_MILLIS) { repository.lastSearch!!.rainAvoidance == RainAvoidance.VERY_LOW }
         waitFor(bestRoute)
         compose.onNode(hasText("Recommended") and hasText("Building shortcut")).assertExists()
 
         // And all the way to the right the dry route comes first again.
-        top("Profile").performClick()
+        tab("Profile").performClick()
         dragRainSlider(toTheRight = true)
         button("Back").performClick()
-        top("Find a route").performClick()
+        tab("Plan").performClick()
         compose.onNode(hasText("Recommended") and hasText(bestRoute)).assertExists()
     }
 }

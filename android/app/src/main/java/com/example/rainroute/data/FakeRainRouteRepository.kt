@@ -216,8 +216,13 @@ class FakeRainRouteRepository(
         return preferences[username] ?: Preferences()
     }
 
-    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult =
-        TimingResult(emptyList(), emptyList(), "Departure recommendations need live radar data.")
+    override suspend fun timing(search: SearchRequest, arriveBy: LocalDateTime?): TimingResult {
+        val leave = search.departure ?: now()
+        val baseline = findRoutes(search).filter { arriveBy == null || !leave.plusMinutes(it.totalMinutes.toLong()).isAfter(arriveBy) }
+        val note = if (baseline.isEmpty() && arriveBy != null) "No route meets the arrival deadline."
+            else "Departure recommendations need live radar data."
+        return TimingResult(baseline, emptyList(), note)
+    }
 
     override suspend fun exposure(segments: List<RouteSegment>, departure: LocalDateTime?, elapsedMinutes: Double): Exposure =
         Exposure(null, null, null, null, "Live radar is unavailable in sample mode.", emptyList())

@@ -20,6 +20,8 @@ private val LightColorScheme = lightColorScheme(
     onTertiary = Color.White,
     background = Background,
     onBackground = Ink,
+    inverseSurface = NavyDeep,
+    inverseOnSurface = Color.White,
     // The panel and the account pages.
     surface = Background,
     onSurface = Ink,
@@ -50,6 +52,8 @@ private val DarkColorScheme = darkColorScheme(
     onTertiary = NavyNight,
     background = NightBackground,
     onBackground = NightInk,
+    inverseSurface = NavyNight,
+    inverseOnSurface = NightInk,
     surface = NightSurface,
     onSurface = NightInk,
     surfaceVariant = NightCard,

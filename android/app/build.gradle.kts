@@ -20,6 +20,7 @@ fun setting(name: String, default: String = ""): String {
 
 android {
     namespace = "com.example.rainroute"
+    testBuildType = providers.gradleProperty("rainroute.testBuildType").orElse("debug").get()
     compileSdk {
         version = release(37)
     }
@@ -42,6 +43,14 @@ android {
         debug {
             buildConfigField("String", "RAINROUTE_BACKEND_URL", setting("RAINROUTE_BACKEND_URL", "http://10.0.2.2:8082"))
         }
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += "debug"
+            // Kakao registers map keys against a package name; never use the live app's key here.
+            buildConfigField("String", "KAKAO_NATIVE_APP_KEY", setting("RAINROUTE_PREVIEW_MAP_KEY"))
+        }
         release {
             optimization {
                 enable = true
@@ -53,6 +62,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+    sourceSets.getByName("preview").manifest.srcFile("src/debug/AndroidManifest.xml")
     buildFeatures {
         compose = true
         buildConfig = true
@@ -78,5 +88,6 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    add("previewImplementation", libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
