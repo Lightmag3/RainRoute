@@ -38,9 +38,14 @@ class MadRouteService(
         ?.let { RouteRainCalibration.load(Path.of(it)) }
 
     private val cover by lazy {
-        val ways = listOf("covered_paths_osm.txt", "covered_paths_manual.txt").flatMap { file ->
-            ClassPathResource(file).inputStream.bufferedReader().useLines { parseCoveredWays(it) }
-        }
+        // Upper-floor walkways are dropped from the OpenStreetMap data, also when it was
+        // downloaded before the tool learned to leave them out. The hand-made list is
+        // checked by people and kept as it is.
+        val mapped = ClassPathResource("covered_paths_osm.txt").inputStream.bufferedReader()
+            .useLines { parseCoveredWays(it) }.filterNot { isUpperFloorName(it.name) }
+        val manual = ClassPathResource("covered_paths_manual.txt").inputStream.bufferedReader()
+            .useLines { parseCoveredWays(it) }
+        val ways = mapped + manual
         CoverMap(ways)
     }
 

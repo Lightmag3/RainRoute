@@ -75,7 +75,14 @@ RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40 ./gradlew bootRun
 
 `backend/`에서 `./gradlew test`(Windows에서는 `.\gradlew.bat test`)를 실행하면 외부 API 키 없이 레이더 재생·캐시, 출발·대기 계산, 남은 구간의 강수와 예측 모델을 테스트할 수 있습니다.
 
-지붕 보행로 자료는 `backend/`에서 `python3 tools/fetch_covered_paths.py`로 갱신할 수 있습니다.
+지붕 보행로 자료는 `backend/`에서 `python3 tools/fetch_covered_paths.py`로 갱신할 수 있습니다. 이름에 2층 이상이 적힌 길(예: "평화시장 2층 3층 연결 통로", "4층 통로", "3F")은 위층 통로라서 도구가 빼고, 이미 받은 OpenStreetMap 자료에서도 서버가 읽을 때 뺍니다. 손으로 만든 목록(`covered_paths_manual.txt`)에는 이 규칙을 적용하지 않습니다.
+
+## 인터넷에 띄울 때: API 키와 호출 제한
+
+`/api/**`에는 기본으로 인증과 호출 제한이 없습니다(노트북에서 시연할 때). 주소를 아는 누구나 카카오·기상청 한도를 쓰지 않도록, 인터넷에서 접속할 수 있는 서버는 둘 다 켜 주세요. `/health`는 확인하지 않습니다.
+
+- `RAINROUTE_API_KEY`: 정하면 요청마다 `X-RainRoute-Key` 헤더에 같은 값이 있어야 하고, 없으면 401을 반환합니다. 앱에는 `android/secrets.properties`의 `RAINROUTE_API_KEY`에 같은 값을 넣고 다시 빌드합니다.
+- `RAINROUTE_RATE_LIMIT_PER_MINUTE`: 한 주소에서 1분에 받을 요청 수입니다(0이면 제한 없음). 넘으면 429와 `Retry-After`를 반환합니다. 리버스 프록시 뒤에서는 모든 요청이 프록시 주소로 보이므로, 그때는 프록시에서 제한해 주세요.
 
 - [Android 프로젝트](../android/)가 이 API를 사용합니다. 강수 분석은 [froglike6/rainroute](https://github.com/froglike6/rainroute)의 구현에서 출발했습니다.
 - 장소·경로는 카카오, 강수 관측은 기상청 APIHub를 사용합니다.

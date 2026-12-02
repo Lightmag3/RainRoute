@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,11 +22,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.Color
@@ -116,20 +121,53 @@ internal fun RouteMap(
     LaunchedEffect(map, traveller, marker) {
         if (map != null) drawProgress(map, traveller, marker)
     }
+    // On a trip under way the camera follows the traveller's dot, closer in than the whole
+    // route. Dragging or pinching the map stops that, so the traveller can look around;
+    // the centre button starts it again. followZoom is kept here because the zoom buttons
+    // change it while following.
+    val onTrip = traveller != null
+    var following by remember { mutableStateOf(true) }
+    var followZoom by remember { mutableIntStateOf(FOLLOW_ZOOM_LEVEL) }
+    LaunchedEffect(onTrip) { if (onTrip) following = true }
+    val follow = following && onTrip
     // Tell the map which part is hidden, and move the route into the part that can
     // be seen. This is done again when the panel opens, folds or changes size.
     val bottomPixels = with(density) { 30.dp.roundToPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(map, route, coveredPixels, bottomPixels, viewport) {
+    LaunchedEffect(map, route, coveredPixels, bottomPixels, viewport, onTrip) {
         if (map == null || viewport.height <= coveredPixels + bottomPixels) return@LaunchedEffect
         map.setPadding(0, coveredPixels, 0, bottomPixels)
-        if (route != null) showWholeRoute(map, route, minOf(marginPixels, (viewport.height - coveredPixels - bottomPixels) / 4))
+        if (route != null && !onTrip) showWholeRoute(map, route, minOf(marginPixels, (viewport.height - coveredPixels - bottomPixels) / 4))
+    }
+    val here = traveller?.point
+    LaunchedEffect(map, here, follow, followZoom, coveredPixels, viewport) {
+        if (map == null || here == null || !follow) return@LaunchedEffect
+        map.moveCamera(CameraUpdateFactory.newCenterPosition(LatLng.from(here.lat, here.lon), followZoom), CameraAnimation.from(400))
     }
 
     Box(
-        modifier = modifier.onSizeChanged { viewport = it }.semantics {
+        modifier = modifier.onSizeChanged { viewport = it }
+            .pointerInput(onTrip) {
+                if (!onTrip) return@pointerInput
+                // Only watches the touches (Initial pass, nothing consumed): the map still
+                // gets them. A tap does not stop following; a drag or a second finger does.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val finger = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!finger.pressed) break
+                        if (event.changes.size > 1 || (finger.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                            following = false
+                            break
+                        }
+                    }
+                }
+            }
+            .semantics {
             contentDescription = if (route == null) "Map" else "Map, ${tripName(route)}"
-            val shown = listOfNotNull("rain areas".takeIf { rain != null }, "your position".takeIf { traveller != null },
+            val shown = listOfNotNull("rain areas".takeIf { rain != null },
+                (if (follow) "your position, followed" else "your position").takeIf { traveller != null },
                 "the moment picked on the rain graph".takeIf { marker != null })
             if (shown.isNotEmpty()) stateDescription = "Showing ${shown.joinToString(", ")}"
         }
@@ -151,10 +189,18 @@ internal fun RouteMap(
                 // Covers the empty surface until the first map picture is there.
                 MapNotice("Loading map…")
             } else if (mapControls) {
-                ZoomButtons(map, onRecenter = {
-                    if (route != null && drawableParts(route).isNotEmpty()) showWholeRoute(map, route, marginPixels)
-                    else map.moveCamera(CameraUpdateFactory.newCenterPosition(SEOUL_CITY_HALL, START_ZOOM_LEVEL))
-                }, modifier = Modifier.align(Alignment.BottomEnd))
+                ZoomButtons(
+                    map,
+                    // While following, the zoom buttons set how close the camera follows.
+                    onZoom = if (follow) ({ step -> followZoom = (followZoom + step).coerceIn(MIN_FOLLOW_ZOOM, MAX_FOLLOW_ZOOM) }) else null,
+                    recenterLabel = if (onTrip && !follow) "Follow my position" else "Recenter map",
+                    onRecenter = {
+                        if (onTrip) following = true
+                        else if (route != null && drawableParts(route).isNotEmpty()) showWholeRoute(map, route, marginPixels)
+                        else map.moveCamera(CameraUpdateFactory.newCenterPosition(SEOUL_CITY_HALL, START_ZOOM_LEVEL))
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                )
             }
         }
     }
@@ -261,7 +307,14 @@ private fun KakaoMapView(
 }
 
 @Composable
-private fun ZoomButtons(map: KakaoMap, onRecenter: () -> Unit, modifier: Modifier = Modifier) {
+private fun ZoomButtons(
+    map: KakaoMap,
+    // Null: the buttons zoom the map itself. Otherwise they are passed +1 or -1.
+    onZoom: ((Int) -> Unit)?,
+    recenterLabel: String,
+    onRecenter: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     // Above the Kakao logo in the bottom right corner, which must stay visible.
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -269,14 +322,14 @@ private fun ZoomButtons(map: KakaoMap, onRecenter: () -> Unit, modifier: Modifie
         modifier = modifier.padding(end = 12.dp, bottom = 40.dp)
     ) {
         Column {
-            IconButton(onClick = { map.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200)) }) {
+            IconButton(onClick = { if (onZoom != null) onZoom(1) else map.moveCamera(CameraUpdateFactory.zoomIn(), CameraAnimation.from(200)) }) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = "Zoom in")
             }
-            IconButton(onClick = { map.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200)) }) {
+            IconButton(onClick = { if (onZoom != null) onZoom(-1) else map.moveCamera(CameraUpdateFactory.zoomOut(), CameraAnimation.from(200)) }) {
                 Icon(painterResource(R.drawable.ic_remove), contentDescription = "Zoom out")
             }
             IconButton(onClick = onRecenter) {
-                Icon(painterResource(R.drawable.ic_center), contentDescription = "Recenter map")
+                Icon(painterResource(R.drawable.ic_center), contentDescription = recenterLabel)
             }
         }
     }
@@ -409,6 +462,10 @@ private val pickedMarker by lazy { dotMarker("rainroute_picked", SCRUB_COLOR.toA
 private val SEOUL_CITY_HALL = LatLng.from(37.5665, 126.9780)
 // Kakao zoom levels: a higher number is closer. 11 shows most of Seoul.
 private const val START_ZOOM_LEVEL = 11
+// How close the camera follows the traveller: 16 shows a few streets around them.
+private const val FOLLOW_ZOOM_LEVEL = 16
+private const val MIN_FOLLOW_ZOOM = 12
+private const val MAX_FOLLOW_ZOOM = 19
 
 private const val LINE_LAYER = "rainroute_lines"
 private const val MARKER_LAYER = "rainroute_markers"

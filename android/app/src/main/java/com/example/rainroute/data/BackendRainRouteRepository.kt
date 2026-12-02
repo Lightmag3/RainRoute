@@ -23,7 +23,9 @@ import org.json.JSONObject
 internal class BackendRainRouteRepository(
     context: Context,
     private val backendUrl: String,
-    private val local: LocalRainRouteStore = LocalRainRouteStore(context.applicationContext)
+    private val local: LocalRainRouteStore = LocalRainRouteStore(context.applicationContext),
+    // The route server's access key (RAINROUTE_API_KEY on the server). Empty: none is sent.
+    private val apiKey: String = ""
 ) : RainRouteRepository {
     private val storageDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val storage = CoroutineScope(SupervisorJob() + storageDispatcher)
@@ -143,6 +145,7 @@ internal class BackendRainRouteRepository(
                 connection.readTimeout = timeoutMillis
                 connection.instanceFollowRedirects = false
                 connection.setRequestProperty("Accept", "application/json")
+                if (apiKey.isNotBlank()) connection.setRequestProperty("X-RainRoute-Key", apiKey.trim())
                 if (body != null) {
                     connection.requestMethod = "POST"
                     connection.doOutput = true

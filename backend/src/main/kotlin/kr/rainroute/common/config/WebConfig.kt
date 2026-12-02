@@ -15,6 +15,6 @@ class WebConfig(private val properties: ApiProperties) : WebMvcConfigurer {
         val origins = properties.corsOrigins.split(',').map(String::trim).filter(String::isNotBlank)
         if (origins.isEmpty()) return
         registry.addMapping("/api/**").allowedOrigins(*origins.toTypedArray())
-            .allowedMethods("GET", "POST").allowedHeaders("Content-Type")
+            .allowedMethods("GET", "POST").allowedHeaders("Content-Type", ApiAccessFilter.KEY_HEADER)
     }
 }
