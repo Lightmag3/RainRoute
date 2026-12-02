@@ -22,3 +22,5 @@ rainroute:
   radar-replay-source-dir: ${RAINROUTE_RADAR_REPLAY_SOURCE_DIR:}
   radar-model: ${RAINROUTE_RADAR_MODEL:baseline}
   radar-route-calibration-file: ${RAINROUTE_RADAR_ROUTE_CALIBRATION_FILE:}
+  api-key: ${RAINROUTE_API_KEY:}
+  rate-limit-per-minute: ${RAINROUTE_RATE_LIMIT_PER_MINUTE:0}

@@ -15,7 +15,7 @@ What counts as covered (only on ways people walk on, never on roads for cars):
   tunnel=building_passage            a passage through a building
   indoor=yes, highway=corridor       walking inside a building
 
-Only ways at street level are kept. The server matches them by position, and a street
+Only ways at street level are kept, and none whose name puts it on the 2nd floor or higher. The server matches them by position, and a street
 often runs right above an underground passage or mall, so a walk on the street would
 look covered. Kakao already says when a walk goes underground ("지하보도 이용"), and the
 server reads that from the route instead.
@@ -24,6 +24,7 @@ The data is (c) OpenStreetMap contributors, under the ODbL. The app shows this.
 """
 import json
 import math
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -35,6 +36,7 @@ AREA = (37.35, 126.70, 37.75, 127.25)
 WALKWAYS = "^(footway|pedestrian|steps|path|corridor)$"
 OUTPUT = Path(__file__).resolve().parent.parent / "src/main/resources/covered_paths_osm.txt"
 OVERPASS = "https://overpass-api.de/api/interpreter"
+UPPER_FLOOR = re.compile(r"(?<![0-9])([2-9]|[1-9][0-9]+)\s*(층|[Ff](?![A-Za-z]))")
 
 
 def query(area):
@@ -68,6 +70,11 @@ def street_level(tags):
     if tags.get("location") == "underground" or tags.get("tunnel") in ("yes", "culvert"):
         return False
     if "지하" in tags.get("name", ""):
+        return False
+    # A name that says 2층 or higher ("평화시장 2층 3층 연결 통로", "4층 통로", "3F") is an
+    # upper-floor walkway, even when its tags say otherwise: the layer tag is not a floor.
+    # The server applies the same rule (isUpperFloorName in Cover.kt).
+    if UPPER_FLOOR.search(tags.get("name", "")):
         return False
     # The ground floor is tagged as level 0 or 1 (1층) in Korean maps. Anything lower is
     # under the street, anything higher is out of reach from it.

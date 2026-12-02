@@ -28,6 +28,14 @@ internal fun isUndergroundWalk(guidance: String): Boolean = UNDERGROUND_STEP.con
 // kind is "roof", "passage" or "indoor" (see tools/fetch_covered_paths.py).
 data class CoveredWay(val kind: String, val name: String, val points: List<Point>)
 
+// A name that puts the way on the 2nd floor or higher ("2층", "평화시장 2층 3층 연결 통로",
+// "4층 통로", "3F"). Such a walkway is out of reach from the street, and a walk on the street
+// below it would look covered. OpenStreetMap's layer tag is not a floor number, so the
+// name is the only hint for some of these ways. 1층 (the ground floor) is kept.
+private val UPPER_FLOOR = Regex("(?<![0-9])([2-9]|[1-9][0-9]+)\\s*(층|[Ff](?![A-Za-z]))")
+
+internal fun isUpperFloorName(name: String): Boolean = UPPER_FLOOR.containsMatchIn(name)
+
 // Reads lines "kind|name|lat,lon;lat,lon;...". Empty lines and lines starting with #
 // are skipped, and so is a line that cannot be read.
 internal fun parseCoveredWays(lines: Sequence<String>): List<CoveredWay> = lines

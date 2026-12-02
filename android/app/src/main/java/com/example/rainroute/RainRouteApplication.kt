@@ -13,6 +13,6 @@ class RainRouteApplication : Application() {
     // Routes and rain come from the route server (RAINROUTE_BACKEND_URL); accounts and saved
     // routes are kept on the phone. Use FakeRainRouteRepository() for offline mock data.
     val repository: RainRouteRepository by lazy {
-        BackendRainRouteRepository(this, BuildConfig.RAINROUTE_BACKEND_URL)
+        BackendRainRouteRepository(this, BuildConfig.RAINROUTE_BACKEND_URL, apiKey = BuildConfig.RAINROUTE_API_KEY)
     }
 }

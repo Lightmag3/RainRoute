@@ -35,6 +35,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "KAKAO_NATIVE_APP_KEY", setting("KAKAO_NATIVE_APP_KEY"))
         buildConfigField("String", "RAINROUTE_BACKEND_URL", setting("RAINROUTE_BACKEND_URL"))
+        // Sent as X-RainRoute-Key when the route server is started with RAINROUTE_API_KEY.
+        buildConfigField("String", "RAINROUTE_API_KEY", setting("RAINROUTE_API_KEY"))
     }
 
     buildTypes {
