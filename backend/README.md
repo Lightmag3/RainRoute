@@ -2,6 +2,8 @@
 
 서울 지역의 도보·대중교통 경로를 조회하고 기상청 레이더로 경로별 비 노출을 비교하는 Kotlin Spring Boot 서버입니다.
 
+팀 서버는 `Lightmag3/MAD-RainRoute`의 `backend/`에서 관리합니다. 서버 수정과 실행에 이 디렉터리를 사용합니다.
+
 ## 서버 실행
 
 JDK 21이 필요합니다. 저장소 루트에서 `backend/`로 이동한 뒤 `KAKAO_REST_API_KEY`와 `KMA_API_KEY`를 환경 변수로 설정하고 실행합니다.
@@ -14,6 +16,8 @@ cd backend
 기본 포트는 8082이고, `GET /health`로 실행 상태를 확인할 수 있습니다. macOS와 Linux에서는 `./gradlew bootRun`을 실행합니다.
 
 ## 앱 연동 API
+
+앱은 `/api/mad/*`를 사용합니다. 구형 경로 조회·비교, 장소 검색, 상태 API는 종료했습니다. 실행 상태는 `GET /health`에서 확인합니다.
 
 - `GET /api/mad/places?q=검색어`로 장소를 검색합니다.
 - `POST /api/mad/routes`는 경로와 구간별 비 노출을 반환합니다. 추정된 경로의 `rain_source`는 출처 문구입니다. `rain_timeline`에는 출발 후 경과 분(`minute`), 강수 강도(`rate`, mm/h), 레이더 격자의 열·행(`radar_x`, `radar_y`)이 들어갑니다. 레이더 창의 시점은 `radar_departure_at`에서 `minute`만큼 더해 맞춥니다.
