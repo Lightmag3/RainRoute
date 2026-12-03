@@ -83,7 +83,7 @@ class KmaRadarReplayTest {
         gateway.load()
         assertEquals(listOf("202611241330"), provider.requests)
 
-        clock.now = clock.now.plusSeconds(1860)
+        clock.now = clock.now.plusSeconds(3 * 3600 + 60)
         gateway.keepLiveRadarReady()
         assertEquals(listOf("202611241330"), provider.requests)
     }

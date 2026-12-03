@@ -65,7 +65,7 @@ class KmaGateway(
 
     // A new radar picture (about 13 MB) comes out every five minutes and KMA can take
     // tens of seconds to send it. Download it here, in the background, so that a search
-    // finds it ready. Only while the app is in use (a request in the last 30 minutes).
+    // finds it ready. Only while the app is in use (a request in the last three hours).
     @Scheduled(initialDelay = 5, fixedDelay = 60, timeUnit = TimeUnit.SECONDS)
     fun keepLiveRadarReady() {
         if (properties.kmaKey.isBlank()) return
@@ -190,7 +190,7 @@ class KmaGateway(
 
     companion object {
         const val OBSERVATION_DELAY_SECONDS = 600L
-        private val IDLE_AFTER = Duration.ofMinutes(30)
+        private val IDLE_AFTER = Duration.ofHours(3)
         private val log = LoggerFactory.getLogger(KmaGateway::class.java)
         private val SEOUL = ZoneId.of("Asia/Seoul")
         private val KMA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm").withZone(SEOUL)
