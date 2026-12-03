@@ -221,7 +221,7 @@ private fun PlaceField(
                             // An address on its own has nothing to add under it.
                             if (place.address.isNotBlank() && place.address != place.name) {
                                 Text(
-                                    remember(place.address) { PlaceLabels.bilingual(place.address) },
+                                    remember(place.address) { PlaceLabels.address(place.address) },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

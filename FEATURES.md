@@ -102,7 +102,7 @@ The radar cannot see roofs, so covered parts of a walk are marked on the route i
 | Source | Used for | Where the key goes |
 |---|---|---|
 | Kakao REST API | Place search and suggestions, walking and transit routes | Route server: environment variable `KAKAO_REST_API_KEY` |
-| [Seoul Metro / Seoul Open Data Plaza, OA-15442](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do) | Official station spellings. The offline `seoul-stations.tsv` snapshot (2026-11-25) contains Korean name, line and English name from the public station-by-line sheet. Unlisted names use Android ICU Hangul romanization, not a guessed English brand name. | none |
+| [Seoul Metro / Seoul Open Data Plaza, OA-15442](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do) | Official station spellings. The offline `seoul-stations.tsv` snapshot (2026-11-25) contains Korean name, line and English name from the public station-by-line sheet. Unlisted names use the app's own `Romanizer` (translated common endings, known university names, Revised Romanization), not a guessed English brand name. | none |
 | Kakao Maps SDK (Android, v2.15.2) | The map | App: `KAKAO_NATIVE_APP_KEY` in `secrets.properties` |
 | KMA APIHub | Radar composites | Route server: environment variable `KMA_API_KEY` |
 | OpenStreetMap (Overpass API) | Covered walkways, downloaded ahead of time | none |

@@ -31,7 +31,7 @@ class PlaceLabelsTest {
     }
 
     @Test fun preservesOriginalBusinessesInsteadOfAssigningThemAStationOrBrandName() {
-        assertEquals("ABC Eunhakape (ABC 은하카페)", PlaceLabels.name("ABC 은하카페"))
+        assertEquals("ABC Eunha Cafe", PlaceLabels.name("ABC 은하카페"))
         assertEquals("Gangnam Stationery", PlaceLabels.name("Gangnam Stationery"))
         val branch = "은하카페 강남역점"
         val request = SearchRequest(branch, "집", null, RainAvoidance.MEDIUM, originPoint = Point(37.5, 127.0))
