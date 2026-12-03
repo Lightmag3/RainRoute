@@ -4,10 +4,12 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
 import kr.rainroute.common.config.ApiProperties
 import kr.rainroute.common.config.RadarMotionModel
 import kr.rainroute.common.exception.ApiException
@@ -18,6 +20,8 @@ import kr.rainroute.radar.service.CoordinateLookup
 import kr.rainroute.radar.service.MotionEstimator
 import kr.rainroute.radar.service.RefinedMotionEstimator
 import kr.rainroute.route.domain.Point
+import org.slf4j.LoggerFactory
+import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 @Component
@@ -45,13 +49,31 @@ class KmaGateway(
     private var liveForecast: RadarForecast? = null
     private var replayObservation: HsrGrid? = null
     private var replayForecast: RadarForecast? = null
+    // When someone last asked for live radar. Starting the server counts, so the
+    // first search after start-up does not wait for the download either.
+    @Volatile private var liveAskedAt: Instant = clock.instant()
 
     @JvmOverloads
     fun load(replay: Boolean = false): RadarForecast {
         return if (replay) {
             synchronized(replayLock) { replayForecast ?: loadReplay().also { replayForecast = it } }
         } else {
+            liveAskedAt = clock.instant()
             synchronized(liveLock) { loadLive() }
+        }
+    }
+
+    // A new radar picture (about 13 MB) comes out every five minutes and KMA can take
+    // tens of seconds to send it. Download it here, in the background, so that a search
+    // finds it ready. Only while the app is in use (a request in the last 30 minutes).
+    @Scheduled(initialDelay = 5, fixedDelay = 60, timeUnit = TimeUnit.SECONDS)
+    fun keepLiveRadarReady() {
+        if (properties.kmaKey.isBlank()) return
+        if (Duration.between(liveAskedAt, clock.instant()) > IDLE_AFTER) return
+        try {
+            synchronized(liveLock) { loadLive() }
+        } catch (error: ApiException) {
+            log.warn("Background radar download failed: {}", error.message)
         }
     }
 
@@ -81,6 +103,7 @@ class KmaGateway(
                 }
             }
         }
+        liveAskedAt = clock.instant()
         return synchronized(liveLock) {
             val latest = latestObservation(clock.instant())
             try {
@@ -159,12 +182,16 @@ class KmaGateway(
         val params = mapOf("tm" to KMA_TIME.format(at), "cmp" to "HSR", "qcd" to "MSK", "obs" to "ECHO",
             "map" to "HB", "disp" to "B", "authKey" to properties.kmaKey)
         val crop = HsrCrop()
+        val started = System.nanoTime()
         http.getTo("https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-rdr_cmp1_api", params, HsrCrop.SOURCE_BYTES, crop)
+        log.info("Downloaded KMA radar {} in {} ms", KMA_TIME.format(at), (System.nanoTime() - started) / 1_000_000)
         return crop.grid(at)
     }
 
     companion object {
         const val OBSERVATION_DELAY_SECONDS = 600L
+        private val IDLE_AFTER = Duration.ofMinutes(30)
+        private val log = LoggerFactory.getLogger(KmaGateway::class.java)
         private val SEOUL = ZoneId.of("Asia/Seoul")
         private val KMA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm").withZone(SEOUL)
     }
