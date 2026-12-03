@@ -1,6 +1,5 @@
 package com.example.rainroute.ui
 
-import android.icu.text.Transliterator
 import com.example.rainroute.data.SearchRequest
 import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SegmentType
@@ -9,7 +8,6 @@ import com.example.rainroute.data.rain.Point
 // Display only. The search form, repository and saved-route JSON keep Kakao's original strings.
 internal object PlaceLabels {
     private val hangul = Regex("[가-힣]+")
-    private val romanizer by lazy { Transliterator.getInstance("Hangul-Latin") }
 
     // Seoul Metro's station-by-line directory (OA-15442). A small number of interchanges
     // have different official spellings on different lines, so keep the line in the key.
@@ -58,29 +56,22 @@ internal object PlaceLabels {
         val official = if (key.isEmpty()) options?.values?.firstOrNull() else options?.get(key)
         // A name ending in 역 is not necessarily a station (e.g. 무역, "trade").
         if (official == null && key.isEmpty() && exit.isEmpty()) return null
-        val english = official ?: romanize(base)
+        val english = official ?: Romanizer.place(base)
         return buildString {
             append(english)
             if (!english.endsWith(" Station", ignoreCase = true)) append(" Station")
             if (key.isNotEmpty()) append(" (${lineName(key)})")
             if (exit.isNotEmpty()) append(", Exit $exit")
-            if (official == null) append(" ($raw)")
         }
     }
 
     fun name(raw: String): String {
         if (!hangul.containsMatchIn(raw)) return raw
-        return stationLabel(raw.trim()) ?: bilingual(raw)
+        return stationLabel(raw.trim()) ?: Romanizer.place(raw)
     }
 
-    private fun romanize(raw: String) = hangul.replace(raw) {
-        romanizer.transliterate(it.value).replaceFirstChar(Char::uppercaseChar)
-    }
-
-    fun bilingual(raw: String): String {
-        val latin = romanize(raw)
-        return if (latin == raw) raw else "$latin ($raw)"
-    }
+    // A Kakao address in English, e.g. "Seoul Dongjak-gu Heukseok-ro 84".
+    fun address(raw: String): String = Romanizer.address(raw)
 
     fun stop(text: String, point: Point?): String = if (point == null) text else name(text)
 
@@ -103,7 +94,7 @@ internal object PlaceLabels {
             val key = lineKey(it.groupValues[1])
             fun station(raw: String): String {
                 val stop = raw.trim()
-                return (stations[stop] ?: stations[stop.removeSuffix("역")])?.get(key) ?: bilingual(stop)
+                return (stations[stop] ?: stations[stop.removeSuffix("역")])?.get(key) ?: Romanizer.place(stop)
             }
             return "${station(it.groupValues[2])} → ${station(it.groupValues[3])}"
         }
