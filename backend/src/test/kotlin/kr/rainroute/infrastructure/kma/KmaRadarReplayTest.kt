@@ -70,6 +70,25 @@ class KmaRadarReplayTest {
     }
 
     @Test
+    fun backgroundRefreshDownloadsTheNewObservationOnlyWhileTheAppIsInUse() {
+        val clock = TestClock()
+        val provider = RecordingProvider()
+        val gateway = gateway(clock, provider)
+        gateway.load()
+        provider.requests.clear()
+
+        clock.now = clock.now.plusSeconds(300)
+        gateway.keepLiveRadarReady()
+        assertEquals(listOf("202611241330"), provider.requests)
+        gateway.load()
+        assertEquals(listOf("202611241330"), provider.requests)
+
+        clock.now = clock.now.plusSeconds(3 * 3600 + 60)
+        gateway.keepLiveRadarReady()
+        assertEquals(listOf("202611241330"), provider.requests)
+    }
+
+    @Test
     fun liveCacheSurvivesAProcessRestartAndReusesTheOverlappingFrame() {
         val clock = TestClock()
         gateway(clock, RecordingProvider()).load()
