@@ -113,7 +113,6 @@ The app's `secrets.properties` (not in version control; copy `secrets.example.pr
 ## Still mock or limited
 
 - A trip under way is kept in memory: it survives the screen being rebuilt and the app being in the background, not the app being force-stopped.
-- Rain on the map, the traveller’s dot and the picked minute are drawn on the Kakao map with its shape, label and route-line layers. That code has only been compiled, not run: the preview build used for checking has no Kakao key, so it was checked on the schematic map.
 - The app needs the route server running. If it is unreachable, the error asks the user to check its address and availability.
 - Indoor shortcuts exist only in the mock data.
 - The hand-made covered-walkway list is empty.
