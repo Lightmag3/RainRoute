@@ -150,7 +150,7 @@ class BackendRainRouteRepositoryTest {
         assertEquals(24, route.totalMinutes)
         assertEquals(8, route.rainMinutes)
         assertEquals(5.0, route.rainScore!!, 0.0)
-        assertEquals("KMA radar data, processed by RainRoute", route.rainSource)
+        assertEquals("KMA radar rainfall (HSR), processed by RainRoute", route.rainSource)
 
         val sent = server.requests.single()
         assertEquals("POST /api/mad/routes HTTP/1.1", sent.line)

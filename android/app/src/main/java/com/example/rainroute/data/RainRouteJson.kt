@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 // The credit for rain worked out from KMA's radar. The numbers are processed (moved forward in
 // time, added up along the route), and KMA's guide asks that the credit then says so.
-internal const val RADAR_CREDIT = "KMA radar data, processed by RainRoute"
+internal const val RADAR_CREDIT = "KMA radar rainfall (HSR), processed by RainRoute"
 
 // The JSON of the route server (snake_case, as its Jackson setup writes it), and of the routes
 // kept in the local database.

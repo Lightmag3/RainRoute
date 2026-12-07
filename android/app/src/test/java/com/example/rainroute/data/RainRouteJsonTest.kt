@@ -69,7 +69,7 @@ class RainRouteJsonTest {
         assertEquals(listOf(SegmentType.INDOOR_WALK, SegmentType.WALK), ranked.segments.map { it.type })
         assertEquals(Point(37.5031, 126.9482), ranked.segments[1].path.first())
         // The server's rain comes from KMA's radar, which has to be credited on the screen.
-        assertEquals("KMA radar data, processed by RainRoute", ranked.rainSource)
+        assertEquals("KMA radar rainfall (HSR), processed by RainRoute", ranked.rainSource)
 
         // Unknown rain stays unknown: no numbers, no credit, and the reason.
         assertNull(unknown.rainMinutes)
@@ -154,7 +154,7 @@ class RainRouteJsonTest {
     fun aRadarPictureSaysWhereItLiesWhenTheServerSendsItsCorners() {
         val picture = JSONObject("""{"observed_at": "2025-07-01T08:40:00Z", "replay": false, "replay_available": true,
             "width": 2, "height": 2, "cells": "0124", "valid_at": "2025-07-01T08:45:00Z", "lead_minutes": 5,
-            "rain_source": "KMA radar data, processed by RainRoute"}""")
+            "rain_source": "KMA radar rainfall (HSR), processed by RainRoute"}""")
         // An older server: the picture is still good for the radar dialog.
         assertNull(RadarPreview.parse(picture).bounds)
         picture.put("bounds", JSONObject("""{"north_west": {"lat": 37.8, "lon": 126.7}, "north_east": {"lat": 37.8, "lon": 127.3},
