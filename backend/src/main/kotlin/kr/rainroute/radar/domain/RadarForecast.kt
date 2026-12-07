@@ -10,7 +10,7 @@ data class RadarForecast(
     val measured: Boolean, val clearlyDry: Boolean,
     val routeMotions: List<MotionScenario> = emptyList(),
 ) {
-    internal val canScoreRoutes get() = measured || clearlyDry || routeMotions.isNotEmpty()
+    internal val canForecastRain get() = measured || clearlyDry || routeMotions.isNotEmpty()
 
     @JvmOverloads
     fun sample(point: Point, at: Instant, fillMasked: Boolean = false): Double =
@@ -23,9 +23,11 @@ data class RadarForecast(
         return samplePixel(p, lead, fillMasked, motion)
     }
 
-    internal fun samplePixel(point: Pixel, lead: Double, fillMasked: Boolean, motion: MotionScenario? = null): Double =
-        motion?.sample(grid, point, lead, fillMasked)
-            ?: grid.sample(Pixel(point.x - vx * lead, point.y - vy * lead), fillMasked)
+    internal fun samplePixel(point: Pixel, lead: Double, fillMasked: Boolean, motion: MotionScenario? = null): Double {
+        if (motion != null) return motion.sample(grid, point, lead, fillMasked)
+        val samplePoint = if (canForecastRain) Pixel(point.x - vx * lead, point.y - vy * lead) else point
+        return grid.sample(samplePoint, fillMasked)
+    }
 
     fun fresh(now: Instant): Boolean = !grid.time.isAfter(now) && !grid.time.plusSeconds(1800).isBefore(now)
 }

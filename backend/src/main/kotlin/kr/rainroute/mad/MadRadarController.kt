@@ -58,7 +58,7 @@ class MadRadarController(private val kma: KmaGateway, coordinates: CoordinateLoo
     ): ResponseEntity<RadarPreview> {
         if (leadMinutes !in 0..120) throw ApiException(422, "invalid_radar_lead", "Forecast lead must be between 0 and 120 minutes.")
         val forecast = if (leadMinutes > 0) kma.load(replay) else null
-        if (forecast != null && !forecast.canScoreRoutes) {
+        if (forecast != null && !forecast.canForecastRain) {
             throw ApiException(503, "radar_motion_unavailable", "The movement of the rain clouds could not be estimated.")
         }
         val grid = forecast?.grid ?: kma.observation(replay)

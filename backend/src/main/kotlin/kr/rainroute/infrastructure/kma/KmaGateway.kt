@@ -33,6 +33,9 @@ class KmaGateway(
     private val clock: Clock,
 ) {
     private val disk = HsrDiskCache(Path.of(properties.radarCacheDir))
+    private val fallbackUrl = properties.kmaRadarFallbackUrl.takeIf(String::isNotBlank)?.also {
+        require(it != properties.kmaRadarUrl) { "The KMA radar fallback must use a separate URL." }
+    }
     private val replaySource = properties.radarReplaySourceDir.trim().takeIf(String::isNotEmpty)?.let { Path.of(it) }
     private val replayAt = properties.radarReplayAt.trim().takeIf(String::isNotEmpty)?.let {
         val local = LocalDateTime.parse(it)
@@ -181,9 +184,24 @@ class KmaGateway(
         if (properties.kmaKey.isBlank()) throw ApiException(503, "missing_kma_api_key", "The KMA API key is not configured.")
         val params = mapOf("tm" to KMA_TIME.format(at), "cmp" to "HSR", "qcd" to "MSK", "obs" to "ECHO",
             "map" to "HB", "disp" to "B", "authKey" to properties.kmaKey)
+        val fallback = fallbackUrl ?: return fetchGrid(properties.kmaRadarUrl, params, at)
+        val totalTimeout = properties.providerTimeout
+        val firstTimeout = minOf(FIRST_ATTEMPT_TIMEOUT, totalTimeout.dividedBy(2))
+        val startedAt = System.nanoTime()
+        return try {
+            fetchGrid(properties.kmaRadarUrl, params, at, firstTimeout)
+        } catch (error: ApiException) {
+            if (error.upstreamStatus != 504 && error.code !in RETRYABLE_PROVIDER_ERRORS) throw error
+            val remaining = totalTimeout.minusNanos(System.nanoTime() - startedAt)
+            if (remaining.isZero || remaining.isNegative) throw error
+            fetchGrid(fallback, params, at, remaining)
+        }
+    }
+
+    private fun fetchGrid(url: String, params: Map<String, String>, at: Instant, timeout: Duration? = null): HsrGrid {
         val crop = HsrCrop()
         val started = System.nanoTime()
-        http.getTo("https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-rdr_cmp1_api", params, HsrCrop.SOURCE_BYTES, crop)
+        http.getTo(url, params, HsrCrop.SOURCE_BYTES, crop, timeout)
         log.info("Downloaded KMA radar {} in {} ms", KMA_TIME.format(at), (System.nanoTime() - started) / 1_000_000)
         return crop.grid(at)
     }
@@ -194,5 +212,7 @@ class KmaGateway(
         private val log = LoggerFactory.getLogger(KmaGateway::class.java)
         private val SEOUL = ZoneId.of("Asia/Seoul")
         private val KMA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm").withZone(SEOUL)
+        private val FIRST_ATTEMPT_TIMEOUT = Duration.ofSeconds(20)
+        private val RETRYABLE_PROVIDER_ERRORS = setOf("provider_timeout", "provider_network_error")
     }
 }

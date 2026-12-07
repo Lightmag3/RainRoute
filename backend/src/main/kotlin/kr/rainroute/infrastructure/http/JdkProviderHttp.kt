@@ -16,8 +16,8 @@ import org.springframework.stereotype.Component
 
 @Component
 class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
-    private val timeout = Duration.ofSeconds(properties.requestTimeoutSeconds.coerceIn(1, 120).toLong())
-    private val client = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build()
+    private val defaultTimeout = properties.providerTimeout
+    private val client = HttpClient.newBuilder().connectTimeout(defaultTimeout).followRedirects(HttpClient.Redirect.NEVER).build()
 
     override fun get(base: String, params: Map<String, *>, headers: Map<String, String>, maxBytes: Int): ByteArray {
         val output = ByteArrayOutputStream()
@@ -25,8 +25,14 @@ class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
         return output.toByteArray()
     }
 
-    override fun getTo(base: String, params: Map<String, *>, maxBytes: Int, destination: OutputStream) {
-        receive(base, params, emptyMap(), LimitedBodySubscriber(maxBytes, destination))
+    override fun getTo(
+        base: String,
+        params: Map<String, *>,
+        maxBytes: Int,
+        destination: OutputStream,
+        timeout: Duration?,
+    ) {
+        receive(base, params, emptyMap(), LimitedBodySubscriber(maxBytes, destination), timeout ?: defaultTimeout)
     }
 
     private fun receive(
@@ -34,6 +40,7 @@ class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
         params: Map<String, *>,
         headers: Map<String, String>,
         body: LimitedBodySubscriber,
+        timeout: Duration = defaultTimeout,
     ) {
         val query = params.entries.joinToString("&") { "${encode(it.key)}=${encode(it.value.toString())}" }
         var pending: CompletableFuture<HttpResponse<Unit>>? = null
@@ -41,7 +48,7 @@ class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
             val request = HttpRequest.newBuilder(URI.create("$base?$query")).timeout(timeout).GET()
             headers.forEach { (name, value) -> request.header(name, value) }
             pending = client.sendAsync(request.build()) { info -> checkStatus(info.statusCode()); body }
-            pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS)
+            pending.get(timeout.toNanos(), TimeUnit.NANOSECONDS)
         } catch (_: TimeoutException) {
             body.cancel(); pending?.cancel(true)
             throw timedOut()
@@ -62,7 +69,9 @@ class JdkProviderHttp(properties: ApiProperties) : ProviderHttp {
     private fun checkStatus(status: Int) {
         if (status == 401 || status == 403) throw ApiException(502, "provider_auth_error", "Check the data provider API key and permissions.")
         if (status == 429) throw ApiException(503, "provider_quota", "The data provider request limit was reached.")
-        if (status !in 200..299) throw ApiException(502, "provider_error", "The data provider returned an error. Try again later.")
+        if (status !in 200..299) {
+            throw ApiException(502, "provider_error", "The data provider returned an error. Try again later.", upstreamStatus = status)
+        }
     }
 
     private fun timedOut() = ApiException(504, "provider_timeout", "The data provider timed out.")
