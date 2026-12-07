@@ -86,7 +86,8 @@ RAINROUTE_RADAR_REPLAY_AT=2026-11-18T11:40 ./gradlew bootRun
 `/api/**`에는 기본으로 인증과 호출 제한이 없습니다(노트북에서 시연할 때). 주소를 아는 누구나 카카오·기상청 한도를 쓰지 않도록, 인터넷에서 접속할 수 있는 서버는 둘 다 켜 주세요. `/health`는 확인하지 않습니다.
 
 - `RAINROUTE_API_KEY`: 정하면 요청마다 `X-RainRoute-Key` 헤더에 같은 값이 있어야 하고, 없으면 401을 반환합니다. 앱에는 `android/secrets.properties`의 `RAINROUTE_API_KEY`에 같은 값을 넣고 다시 빌드합니다.
-- `RAINROUTE_RATE_LIMIT_PER_MINUTE`: 한 주소에서 1분에 받을 요청 수입니다(0이면 제한 없음). 넘으면 429와 `Retry-After`를 반환합니다. 리버스 프록시 뒤에서는 모든 요청이 프록시 주소로 보이므로, 그때는 프록시에서 제한해 주세요.
+- `RAINROUTE_RATE_LIMIT_PER_MINUTE`: 한 주소에서 1분에 받을 요청 수입니다(0이면 제한 없음). 넘으면 429와 `Retry-After`를 반환합니다. 리버스 프록시 뒤에서는 모든 요청이 프록시 주소로 보이므로 휴대폰들이 한도를 함께 쓰게 됩니다.
+- `RAINROUTE_CLIENT_IP_HEADER`: 프록시가 실제 접속 주소를 넣는 헤더 이름입니다(Cloudflare는 `CF-Connecting-IP`). 정하면 그 헤더의 주소별로 셉니다. 서버가 그 프록시를 통해서만 접속될 때만 쓰세요. 직접 접속할 수 있으면 누구나 헤더 값을 바꿔 제한을 피할 수 있습니다.
 
 - [Android 프로젝트](../android/)가 이 API를 사용합니다. 강수 분석은 [froglike6/rainroute](https://github.com/froglike6/rainroute)의 구현에서 출발했습니다.
 - 장소·경로는 카카오, 강수 관측은 기상청 APIHub를 사용합니다.

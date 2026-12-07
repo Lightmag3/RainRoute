@@ -44,6 +44,7 @@ import com.example.rainroute.data.RouteSegment
 import com.example.rainroute.data.SegmentType
 import com.example.rainroute.data.rain.RainRouteException
 import com.example.rainroute.data.rain.Point
+import com.example.rainroute.ui.PlaceLabels
 import com.example.rainroute.ui.seoulNow
 import com.example.rainroute.ui.theme.RainRouteTheme
 import java.time.LocalDateTime
@@ -114,7 +115,7 @@ class AppFlowTest {
         compose.onNodeWithContentDescription("Rainfall over 15 min, peak 4.2 mm/h").assertExists()
         button("Start trip").performClick()
         button("Recheck rain").performClick()
-        compose.onNodeWithText("강수 정보 없음").assertExists()
+        compose.onNodeWithText("No rain data").assertExists()
         compose.runOnIdle {
             assertEquals(2, repository.rechecks.size)
             assertEquals(steps, repository.rechecks.last().first)
@@ -261,15 +262,16 @@ class AppFlowTest {
         waitFor("Gangnam-gu Office")
         compose.onNodeWithText("To").performTextReplacement("")
         compose.onNodeWithText("To").performTextInput("강남")
-        compose.waitUntil(WAIT_MILLIS) {
-            compose.onAllNodesWithText("(강남구청)", substring = true).fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("(강남구청)", substring = true).assertIsDisplayed()
+        // A Korean query gets Kakao's Korean names back; the list shows them in English only.
+        val office = PlaceLabels.name("강남구청")
+        compose.waitUntil(WAIT_MILLIS) { compose.onAllNodesWithText(office).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(office).assertIsDisplayed()
+        compose.onNodeWithText("강남구청", substring = true).assertDoesNotExist()
 
         compose.onNodeWithText("Gangnam Station (Line 2)").performClick()
         compose.onNodeWithText("To").assertTextContains("Gangnam Station (Line 2)")
         // The list closes once a place is chosen.
-        compose.onNodeWithText("(강남구청)", substring = true).assertDoesNotExist()
+        compose.onNodeWithText(office).assertDoesNotExist()
         compose.onNodeWithText("To").performClick()
         compose.onNodeWithText("To").assertTextContains("강남역 2호선")
     }
