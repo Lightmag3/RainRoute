@@ -22,6 +22,25 @@ import java.util.concurrent.TimeUnit
 
 internal val seoulZone: ZoneId = ZoneId.of("Asia/Seoul")
 private val displayTime = DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.ENGLISH)
+private val clockTime = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+
+// The server estimates rain up to 2 hours after the newest radar picture, which is about
+// 10 minutes old when it arrives. A trip can be checked once it ends inside that window;
+// the 100 minutes leave a little margin.
+internal const val FORECAST_REACH_MINUTES = 100L
+
+// When the radar first reaches the whole trip. Not before the departure when the trip
+// itself is longer than the radar reaches.
+internal fun forecastFrom(trip: LocalDateTime, tripMinutes: Int): LocalDateTime =
+    trip.plusMinutes(tripMinutes.toLong() - FORECAST_REACH_MINUTES)
+
+// What the widget says while the trip is still out of the radar's reach.
+internal fun waitingForRadar(trip: LocalDateTime, tripMinutes: Int): String {
+    val ready = forecastFrom(trip, tripMinutes)
+    if (!ready.isBefore(trip)) return "This trip is longer than the radar forecast reaches (about 2 hours)."
+    val time = ready.format(if (ready.toLocalDate() == trip.toLocalDate()) clockTime else displayTime)
+    return "Forecast from $time (the radar reaches about 2 hours ahead)"
+}
 private const val REMINDER = "reminder"
 private const val DEPARTURE = "departure"
 private const val TOKEN = "token"
@@ -86,14 +105,23 @@ internal object Commutes {
         enqueue(c, key, trip, reminder = false)
     }
 
-    fun enqueue(c: Context, key: String, trip: LocalDateTime, reminder: Boolean): Operation {
-        val delay = if (reminder) Duration.between(Instant.now(), trip.atZone(seoulZone).minusMinutes(20).toInstant())
-            .toMillis().coerceAtLeast(0L) else 0L
+    fun enqueue(c: Context, key: String, trip: LocalDateTime, reminder: Boolean): Operation =
+        schedule(c, key, trip, reminder, if (reminder) trip.minusMinutes(20) else null, "commute-$key-$reminder-$trip")
+
+    // Refreshes the widget once the radar reaches the trip. Its own name, so that a tap on the
+    // widget in the meantime still refreshes at once.
+    fun refreshWhenReady(c: Context, key: String, trip: LocalDateTime, ready: LocalDateTime): Operation =
+        schedule(c, key, trip, false, ready, "commute-$key-ready-$trip")
+
+    private fun schedule(c: Context, key: String, trip: LocalDateTime, reminder: Boolean, at: LocalDateTime?,
+        name: String): Operation {
+        val delay = at?.let { Duration.between(Instant.now(), it.atZone(seoulZone).toInstant()).toMillis() }
+            ?.coerceAtLeast(0L) ?: 0L
         val request = OneTimeWorkRequestBuilder<CommuteWorker>()
             .setInputData(workDataOf(TOKEN to key, REMINDER to reminder, DEPARTURE to trip.toString()))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInitialDelay(delay, TimeUnit.MILLISECONDS).addTag(key).build()
-        return WorkManager.getInstance(c).enqueueUniqueWork("commute-$key-$reminder-$trip", ExistingWorkPolicy.KEEP, request)
+        return WorkManager.getInstance(c).enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request)
     }
 
     fun status(c: Context): String = prefs(c).getString("status", null) ?:
@@ -122,7 +150,12 @@ class CommuteWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val reminder = inputData.getBoolean(REMINDER, false)
         if (reminder && !plan.notify) return Result.success()
         val now = LocalDateTime.now(seoulZone)
-        if (trip.isAfter(now)) {
+        val ready = forecastFrom(trip, plan.route.totalMinutes)
+        if (trip.isAfter(now) && ready.isAfter(now)) {
+            // Too early: asking the server now would only come back without an estimate.
+            Commutes.publish(c, plan.token, "${trip.format(displayTime)} KST\n${waitingForRadar(trip, plan.route.totalMinutes)}", reminder)
+            if (ready.isBefore(trip)) Commutes.refreshWhenReady(c, plan.token, trip, ready)
+        } else if (trip.isAfter(now)) {
             val repository = (c as RainRouteApplication).repository
             val summary = try {
                 val answer = repository.exposure(plan.route.segments, departure = trip)

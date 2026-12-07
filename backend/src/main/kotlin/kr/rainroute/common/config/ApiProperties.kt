@@ -16,7 +16,9 @@ data class ApiProperties(
     val radarModel: RadarMotionModel = RadarMotionModel.BASELINE,
     val radarRouteCalibrationFile: String = "",
     // Access to /api/**. Empty key: no key is asked for (a server on your own computer).
-    // 0 requests a minute: no limit.
+    // 0 requests a minute: no limit. clientIpHeader: see ApiAccessFilter (empty: the
+    // connection's own address).
     val apiKey: String = "",
     val rateLimitPerMinute: Int = 0,
+    val clientIpHeader: String = "",
 )

@@ -13,4 +13,13 @@ class CommuteScheduleTest {
         assertEquals(friday.plusDays(3), nextCommute(departure, friday))
         assertEquals(friday.plusDays(3), nextCommute(departure, friday.plusDays(1)))
     }
+
+    @Test fun theForecastIsOfferedOnceTheRadarReachesTheWholeTrip() {
+        val trip = LocalDateTime.parse("2026-12-08T08:00")
+        assertEquals(LocalDateTime.parse("2026-12-08T06:50"), forecastFrom(trip, 30))
+        assertEquals("Forecast from 06:50 (the radar reaches about 2 hours ahead)", waitingForRadar(trip, 30))
+        val early = LocalDateTime.parse("2026-12-08T00:30")
+        assertEquals("Forecast from Dec 7, 23:20 (the radar reaches about 2 hours ahead)", waitingForRadar(early, 30))
+        assertEquals("This trip is longer than the radar forecast reaches (about 2 hours).", waitingForRadar(trip, 100))
+    }
 }

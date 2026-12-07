@@ -16,8 +16,12 @@ import tools.jackson.databind.ObjectMapper
 // reached from the internet. Both checks are off unless they are configured:
 //   RAINROUTE_API_KEY                the app must send the same value as X-RainRoute-Key
 //   RAINROUTE_RATE_LIMIT_PER_MINUTE  requests a minute from one address (0: no limit)
+//   RAINROUTE_CLIENT_IP_HEADER       behind a proxy: the header with the phone's address
 // /health and everything outside /api/ are never checked. The limit counts the address the
-// request comes from; behind a reverse proxy that is the proxy, so limit there instead.
+// request comes from. Behind a reverse proxy that is the proxy, so all phones would share one
+// limit: name the header the proxy puts the real address in (CF-Connecting-IP for
+// Cloudflare). Only do that when the server can be reached through that proxy alone, since
+// anyone who reaches it directly can write whatever they like in that header.
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ApiAccessFilter(
@@ -43,7 +47,7 @@ class ApiAccessFilter(
         val limit = properties.rateLimitPerMinute
         if (limit > 0) {
             val minute = clock.millis() / 60_000
-            val window = windows.compute(request.remoteAddr) { _, old ->
+            val window = windows.compute(clientAddress(request)) { _, old ->
                 if (old == null || old.minute != minute) Window(minute, 1) else old.also { it.count++ }
             }!!
             // Old windows are dropped now and then so the map does not grow without end.
@@ -55,6 +59,14 @@ class ApiAccessFilter(
             }
         }
         chain.doFilter(request, response)
+    }
+
+    // The configured header when the proxy filled it in, otherwise the connection's address.
+    private fun clientAddress(request: HttpServletRequest): String {
+        val header = properties.clientIpHeader.trim()
+        val forwarded = if (header.isEmpty()) null else request.getHeader(header)
+        // A forwarding chain lists the original client first.
+        return forwarded?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() && it.length <= 64 } ?: request.remoteAddr
     }
 
     // Compared in constant time, so the key cannot be guessed from how fast it is refused.

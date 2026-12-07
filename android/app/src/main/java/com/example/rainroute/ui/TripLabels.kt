@@ -12,7 +12,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val tripClock: DateTimeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
-internal const val NO_RAIN_INFO = "강수 정보 없음"
+internal const val NO_RAIN_INFO = "No rain data"
 internal fun exposureLabel(minutes: Int?): String = minutes?.let { "$it min in rain" } ?: NO_RAIN_INFO
 private val tripDay = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
