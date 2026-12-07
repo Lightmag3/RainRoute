@@ -120,7 +120,7 @@ backend/tools/                         covered-walkway data generator
 ## Data sources and credits
 
 - **Kakao**: place search and routes (Kakao REST API, called by the route server), and the map (Kakao Maps SDK for Android 2.15.2).
-- **Korea Meteorological Administration (기상청)**: radar composites through KMA APIHub. Since 18 September 2026 the 기상법 requires a source credit on every screen that shows KMA data or information made from it, so the app shows "비 정보: 기상청 레이더 자료를 재가공" under the rain numbers.
+- **Korea Meteorological Administration (기상청)**: radar composites through KMA APIHub. Since 18 September 2026 the 기상법 requires a source credit on every screen that shows KMA data or information made from it, so the app shows "Rain data: KMA radar rainfall (HSR), processed by RainRoute" under the rain numbers (the same wording the server sends).
 - **OpenStreetMap**: the covered walkways in the route server's `covered_paths_osm.txt` are © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 - The rain engine started as a port of [froglike6/rainroute](https://github.com/froglike6/rainroute).
 

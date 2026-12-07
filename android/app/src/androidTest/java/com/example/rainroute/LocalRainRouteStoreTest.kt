@@ -29,7 +29,7 @@ class LocalRainRouteStoreTest {
     private val route = Route(
         "transit-0", "버스 → 버스", 27, 6, 1200, 1,
         listOf(RouteSegment(SegmentType.WALK, "60m 걷기", 1, 1, listOf(Point(37.5, 127.0), Point(37.5005, 127.0)), peakRainRate = 1.6)),
-        peakRainRate = 1.6, rainScore = 4.2, rainSource = "KMA radar data, processed by RainRoute"
+        peakRainRate = 1.6, rainScore = 4.2, rainSource = "KMA radar rainfall (HSR), processed by RainRoute"
     )
 
     @After
