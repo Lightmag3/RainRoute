@@ -38,8 +38,8 @@ fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onRegister: (String, String) -> Unit,
     onBack: () -> Unit,
-    showDemoHint: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDemoHint: Boolean = false
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }

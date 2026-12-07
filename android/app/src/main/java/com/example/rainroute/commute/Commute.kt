@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 import androidx.work.*
 import com.example.rainroute.R
 import com.example.rainroute.RainRouteApplication
@@ -33,6 +34,14 @@ internal const val FORECAST_REACH_MINUTES = 100L
 // itself is longer than the radar reaches.
 internal fun forecastFrom(trip: LocalDateTime, tripMinutes: Int): LocalDateTime =
     trip.plusMinutes(tripMinutes.toLong() - FORECAST_REACH_MINUTES)
+
+// When the reminder goes out: normally 20 minutes before leaving, but on a long trip the
+// radar reaches it only later, and a reminder then would have no rain to report.
+internal fun reminderTime(trip: LocalDateTime, tripMinutes: Int): LocalDateTime {
+    val usual = trip.minusMinutes(20)
+    val ready = forecastFrom(trip, tripMinutes)
+    return if (ready.isAfter(usual) && ready.isBefore(trip)) ready else usual
+}
 
 // What the widget says while the trip is still out of the radar's reach.
 internal fun waitingForRadar(trip: LocalDateTime, tripMinutes: Int): String {
@@ -73,18 +82,20 @@ internal object Commutes {
     @Synchronized fun configure(c: Context, owner: String, saved: SavedRoute, time: LocalTime, notify: Boolean) {
         clear(c)
         val key = UUID.randomUUID().toString()
-        prefs(c).edit().putString(TOKEN, key).putString("owner", owner).putInt("id", saved.id)
-            .putString("time", time.toString()).putBoolean(REMINDER, notify)
-            .putString("route", RainRouteJson.route(saved.route).toString()).apply()
+        prefs(c).edit {
+            putString(TOKEN, key).putString("owner", owner).putInt("id", saved.id)
+                .putString("time", time.toString()).putBoolean(REMINDER, notify)
+                .putString("route", RainRouteJson.route(saved.route).toString())
+        }
         val trip = nextCommute(time, LocalDateTime.now(seoulZone))
-        if (notify) enqueue(c, key, trip, reminder = true)
+        if (notify) enqueue(c, key, trip, reminder = true, tripMinutes = saved.route.totalMinutes)
         CommuteWidget.render(c)
         if (CommuteWidget.installed(c)) refresh(c)
     }
 
     @Synchronized fun clear(c: Context) {
         val old = token(c)
-        prefs(c).edit().clear().apply()
+        prefs(c).edit { clear() }
         if (old != null) WorkManager.getInstance(c).cancelAllWorkByTag(old)
         c.getSystemService(NotificationManager::class.java).cancel(NOTICE)
         CommuteWidget.render(c)
@@ -105,8 +116,8 @@ internal object Commutes {
         enqueue(c, key, trip, reminder = false)
     }
 
-    fun enqueue(c: Context, key: String, trip: LocalDateTime, reminder: Boolean): Operation =
-        schedule(c, key, trip, reminder, if (reminder) trip.minusMinutes(20) else null, "commute-$key-$reminder-$trip")
+    fun enqueue(c: Context, key: String, trip: LocalDateTime, reminder: Boolean, tripMinutes: Int = 0): Operation =
+        schedule(c, key, trip, reminder, if (reminder) reminderTime(trip, tripMinutes) else null, "commute-$key-$reminder-$trip")
 
     // Refreshes the widget once the radar reaches the trip. Its own name, so that a tap on the
     // widget in the meantime still refreshes at once.
@@ -129,7 +140,7 @@ internal object Commutes {
 
     @Synchronized fun publish(c: Context, key: String, message: String, notify: Boolean) {
         if (token(c) != key) return
-        prefs(c).edit().putString("status", message).apply()
+        prefs(c).edit { putString("status", message) }
         CommuteWidget.render(c)
         if (!notify || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = c.getSystemService(NotificationManager::class.java)
@@ -170,7 +181,8 @@ class CommuteWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
         }
         if (reminder && Commutes.token(c) == plan.token) {
-            Commutes.enqueue(c, plan.token, nextCommute(plan.time, maxOf(trip, LocalDateTime.now(seoulZone))), true).await()
+            Commutes.enqueue(c, plan.token, nextCommute(plan.time, maxOf(trip, LocalDateTime.now(seoulZone))), true,
+                plan.route.totalMinutes).await()
         }
         return Result.success()
     }
