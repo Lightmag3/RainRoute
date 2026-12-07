@@ -1,5 +1,6 @@
 package kr.rainroute.common.config
 
+import java.time.Duration
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 enum class RadarMotionModel { BASELINE, SUBPIXEL, ENSEMBLE }
@@ -21,4 +22,8 @@ data class ApiProperties(
     val apiKey: String = "",
     val rateLimitPerMinute: Int = 0,
     val clientIpHeader: String = "",
-)
+    val kmaRadarUrl: String = "https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-rdr_cmp1_api",
+    val kmaRadarFallbackUrl: String = "",
+) {
+    val providerTimeout: Duration = Duration.ofSeconds(requestTimeoutSeconds.coerceIn(1, 120).toLong())
+}
