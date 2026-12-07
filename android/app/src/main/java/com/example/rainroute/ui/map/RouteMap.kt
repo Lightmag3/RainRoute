@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.core.graphics.createBitmap
 import android.graphics.Paint
 import android.util.Log
 import androidx.compose.foundation.background
@@ -437,7 +438,7 @@ private fun showWholeRoute(map: KakaoMap, route: Route, marginPixels: Int) {
 // once, because the SDK keeps a copy of every bitmap it is given.
 private fun dotMarker(styleId: String, color: Int): LabelStyles {
     val size = (22 * Resources.getSystem().displayMetrics.density).toInt()
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     val middle = size / 2f

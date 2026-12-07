@@ -22,4 +22,13 @@ class CommuteScheduleTest {
         assertEquals("Forecast from Dec 7, 23:20 (the radar reaches about 2 hours ahead)", waitingForRadar(early, 30))
         assertEquals("This trip is longer than the radar forecast reaches (about 2 hours).", waitingForRadar(trip, 100))
     }
+
+    @Test fun theReminderWaitsForTheForecastOnALongTrip() {
+        val trip = LocalDateTime.parse("2026-12-08T08:00")
+        assertEquals(LocalDateTime.parse("2026-12-08T07:40"), reminderTime(trip, 30))
+        // 90 minutes: the radar reaches the whole trip only 10 minutes before leaving.
+        assertEquals(LocalDateTime.parse("2026-12-08T07:50"), reminderTime(trip, 90))
+        // Longer than the radar reaches: the usual time, which then says so.
+        assertEquals(LocalDateTime.parse("2026-12-08T07:40"), reminderTime(trip, 120))
+    }
 }
