@@ -20,13 +20,14 @@ internal fun departureInstant(
 // Turns a journey from the route provider into what the screens show.
 // The provider describes a walk turn by turn ("50m 직진", "우회전", ...). Following a
 // map app, the steps of one walk are shown as a single step with the total distance.
-// note: why the rain is unknown, when it is. rainScore: what the rain counts for in the
+// note: an explanation of the rain estimate when needed. rainScore: what the rain counts for in the
 // ranking, normally the exposure score.
 internal fun journeyToRoute(
     journey: Journey,
     rain: RainExposure?,
     note: String?,
-    rainScore: Double? = rain?.exposureScore
+    rainScore: Double? = rain?.exposureScore,
+    estimateBasis: RainEstimateBasis = RainEstimateBasis.FORECAST,
 ): Route {
     // Neighbouring legs of the same kind of walking belong to one step. A covered part
     // of a walk stays a step of its own, so the user can see where they stay dry.
@@ -99,11 +100,12 @@ internal fun journeyToRoute(
         fare = journey.fareWon ?: 0,
         transfers = journey.transfers,
         segments = segments,
-        note = note,
+        note = note ?: estimateBasis.note.takeIf { rain != null },
         peakRainRate = rain?.peakRainRate,
         rainScore = if (rain == null) null else rainScore,
-        rainSource = RAIN_SOURCE.takeIf { rain != null },
+        rainSource = estimateBasis.source.takeIf { rain != null },
         rainTimeline = rain?.timeline.orEmpty(),
+        rainEstimateBasis = estimateBasis.takeIf { rain != null },
     )
 }
 

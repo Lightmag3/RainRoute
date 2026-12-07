@@ -28,6 +28,14 @@ fun rankRoutes(routes: List<Route>, avoidance: RainAvoidance): List<Route> {
 
 enum class SegmentType { WALK, BUS, SUBWAY, INDOOR_WALK, WAIT }
 
+enum class RainEstimateBasis(internal val source: String, internal val note: String? = null) {
+    FORECAST(RAIN_SOURCE),
+    OBSERVATION(
+        "$RAIN_SOURCE · latest observation only",
+        "This estimate uses the latest radar observation with the rain areas held in place.",
+    ),
+}
+
 data class RouteSegment(
     val type: SegmentType,
     val description: String,
@@ -53,12 +61,12 @@ data class Route(
     val fare: Int,
     val transfers: Int,
     val segments: List<RouteSegment>,
-    // Why the rain numbers are missing, when they are.
+    // Explains missing rain data or an observation-based estimate.
     val note: String? = null,
     // The heaviest rain on the whole route in mm/h. Null when unknown, 0 when dry.
     val peakRainRate: Double? = null,
     // The rain on this route as one number for rankRoutes: more and heavier rain counts
-    // more. Null when the rain could not be estimated.
+    // more. Null when there is no estimate or it is based only on the latest observation.
     val rainScore: Double? = null,
     val radarReplayAt: Instant? = null,
     val rainSource: String? = null,
@@ -66,6 +74,7 @@ data class Route(
     val radarDepartureAt: Instant? = null,
     // Calibrated chance of encountering rain outdoors at least once during the trip.
     val rainProbability: Double? = null,
+    val rainEstimateBasis: RainEstimateBasis? = null,
 )
 
 data class RainMoment(val minute: Double, val rate: Double, val radarX: Double?, val radarY: Double?)

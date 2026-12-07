@@ -78,21 +78,19 @@ class MadRouteService(
         forecast: RadarForecast,
     ): List<Route> {
         val replayAt = forecast.grid.time.takeIf { request.radarReplay }
-        if (!forecast.canScoreRoutes) {
-            return unranked(candidates, "The movement of the rain clouds could not be estimated.", replayAt)
-        }
-
+        val basis = forecast.routeEstimateBasis
         val departure = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)
             ?.plus(Duration.between(now, requestedDeparture)) ?: requestedDeparture
-        val scored = candidates.map { it to forecastExposure(it, forecast, departure, includeTimeline = true) }
+        val scored = candidates.map { it to forecastExposure(it, forecast, departure, includeTimeline = forecast.canForecastRain) }
         val allDry = scored.none { (_, rain) -> rain != null && rain.wetMinutes > 0 }
         return rankRoutes(scored.map { (journey, rain) ->
             val note = if (rain == null) "This trip falls outside the radar observation area or time window." else null
-            val score = rain?.let { if (allDry) 0.0 else it.exposureScore }
+            val score = rain?.takeIf { forecast.canForecastRain }?.let { if (allDry) 0.0 else it.exposureScore }
             val lastLead = Duration.between(forecast.grid.time, departure).toMillis() / 60000.0 + journey.minutes
             val probability = rain?.rawRainProbability?.let { calibration?.calibrate(it, lastLead) }
-            journeyToRoute(journey, rain, note, score).copy(
-                radarReplayAt = replayAt, rainProbability = probability, radarDepartureAt = departure.takeIf { rain != null },
+            journeyToRoute(journey, rain, note, score, estimateBasis = basis).copy(
+                radarReplayAt = replayAt, rainProbability = probability,
+                radarDepartureAt = departure.takeIf { rain != null && forecast.canForecastRain },
             )
         }, request.rainAvoidance)
     }
@@ -117,7 +115,9 @@ class MadRouteService(
             return TimingResult(unranked(meetingDeadline, note), emptyList(), note)
         }
         val reference = rank(search, meetingDeadline, now, start, forecast)
-        if (!forecast.canScoreRoutes) return TimingResult(reference, emptyList(), "The movement of the rain clouds could not be estimated.")
+        if (!forecast.canForecastRain) {
+            return TimingResult(reference, emptyList(), "Departure comparisons need a rain forecast. Route estimates use the latest observation.")
+        }
         val replayAt = forecast.grid.time.takeIf { search.radarReplay }
         val scoreStart = replayAt?.plusSeconds(KmaGateway.OBSERVATION_DELAY_SECONDS)?.plus(Duration.between(now, start)) ?: start
         val options = meetingDeadline.flatMap { RouteTiming.evaluate(it, forecast, scoreStart) }
@@ -156,7 +156,8 @@ class MadRouteService(
         val departure = departureInstant(request.departure, clock.instant())
         val journey = Journey("saved", "", remaining.map { it.leg }, null, 0)
         val withinHorizon = !departure.plusMillis((journey.minutes * 60000).toLong()).isAfter(forecast.grid.time.plusSeconds(7200))
-        val rain = if (forecast.canScoreRoutes && withinHorizon) forecastExposure(journey, forecast, departure) else null
+        val rain = if (withinHorizon) forecastExposure(journey, forecast, departure) else null
+        val basis = forecast.routeEstimateBasis.takeIf { rain != null }
         var startsIn = 0.0
         val sections = remaining.mapIndexed { index, entry ->
             val duration = entry.leg.seconds / 60.0
@@ -166,8 +167,9 @@ class MadRouteService(
             section
         }
         return SavedExposure(
-            rain?.let { ceil(it.wetMinutes).toInt() }, rain?.peakRainRate, RAIN_SOURCE.takeIf { rain != null },
-            "Rain exposure could not be estimated for the remaining route.".takeIf { rain == null }, forecast.grid.time, sections,
+            rain?.let { ceil(it.wetMinutes).toInt() }, rain?.peakRainRate, basis?.source,
+            basis?.note ?: "Rain exposure could not be estimated for the remaining route.".takeIf { rain == null },
+            forecast.grid.time, sections, rainEstimateBasis = basis,
         )
     }
 
@@ -238,3 +240,6 @@ class MadRouteService(
     private fun unranked(options: List<Journey>, reason: String, replayAt: Instant? = null): List<Route> =
         options.sortedBy(Journey::minutes).map { journeyToRoute(it, null, reason).copy(radarReplayAt = replayAt) }
 }
+
+private val RadarForecast.routeEstimateBasis: RainEstimateBasis
+    get() = if (canForecastRain) RainEstimateBasis.FORECAST else RainEstimateBasis.OBSERVATION

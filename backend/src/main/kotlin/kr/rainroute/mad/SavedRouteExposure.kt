@@ -39,6 +39,7 @@ data class SavedExposure(
     val note: String? = null,
     val observedAt: Instant? = null,
     val sections: List<ExposureSection> = emptyList(),
+    val rainEstimateBasis: RainEstimateBasis? = null,
 )
 
 internal const val RAIN_SOURCE = "KMA radar rainfall (HSR), processed by RainRoute"

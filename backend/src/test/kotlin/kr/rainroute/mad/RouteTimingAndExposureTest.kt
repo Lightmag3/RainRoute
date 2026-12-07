@@ -7,6 +7,7 @@ import kr.rainroute.radar.domain.RadarForecast
 import kr.rainroute.radar.service.CoordinateLookup
 import kr.rainroute.route.domain.Point
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -73,6 +74,52 @@ class RouteTimingAndExposureTest {
         assertEquals(0.0, rain.timeline.first().rate)
         assertTrue(rain.timeline.drop(1).any { it.rate > 0 })
         assertTrue(rain.timeline.all { it.radarX != null && it.radarY != null })
+    }
+
+    @Test
+    fun latestObservationGivesDifferentRouteEstimatesWithoutAssumingMovement() {
+        val forecast = latestObservation()
+        val dryPoint = Point(37.55, 127.035)
+        val wetRoute = walkingJourney(start)
+        val dryRoute = walkingJourney(dryPoint)
+
+        val wet = checkNotNull(forecastExposure(wetRoute, forecast, Instant.EPOCH.plusSeconds(600)))
+        val later = checkNotNull(forecastExposure(wetRoute, forecast, Instant.EPOCH.plusSeconds(1800)))
+        val dry = checkNotNull(forecastExposure(dryRoute, forecast, Instant.EPOCH.plusSeconds(600)))
+
+        assertEquals(2.0, wet.wetMinutes)
+        assertEquals(wet.wetMinutes, later.wetMinutes)
+        assertEquals(0.0, dry.wetMinutes)
+        assertTrue(wet.peakRainRate > 0)
+        assertNull(wet.rawRainProbability)
+        val route = journeyToRoute(wetRoute, wet, note = null, rainScore = null, estimateBasis = RainEstimateBasis.OBSERVATION)
+        assertEquals(2, route.rainMinutes)
+        assertEquals(RainEstimateBasis.OBSERVATION, route.rainEstimateBasis)
+        assertTrue(route.note.orEmpty().contains("latest radar observation"))
+        assertNull(route.rainScore)
+    }
+
+    @Test
+    fun latestObservationKeepsMissingCoverageAndUnsupportedTimesUnknown() {
+        val forecast = latestObservation()
+        val missing = forecast.grid.copy(values = ShortArray(forecast.grid.values.size) { -30000 })
+        val walk = walkingJourney(start)
+
+        assertNull(forecastExposure(walk, forecast.copy(grid = missing), Instant.EPOCH.plusSeconds(600)))
+        assertNull(forecastExposure(walk, forecast, Instant.EPOCH.plusSeconds(7200)))
+    }
+
+    private fun walkingJourney(point: Point) =
+        Journey("walk", "walk", listOf(RouteLeg("walk", LegMode.WALK, 120.0, listOf(point))), null, 0)
+
+    private fun latestObservation(): RadarForecast {
+        val center = checkNotNull(lookup.locate(start))
+        val side = 96
+        val values = ShortArray(side * side) { index ->
+            if (index % side in 44..52 && index / side in 44..52) 3400 else -25000
+        }
+        val grid = HsrGrid(Instant.EPOCH, side, side, values, center.x.toInt() - 48, center.y.toInt() - 48)
+        return RadarForecast(grid, lookup, 1.0, 0.0, measured = false, clearlyDry = false)
     }
 
     private fun movingRain(): RadarForecast {
