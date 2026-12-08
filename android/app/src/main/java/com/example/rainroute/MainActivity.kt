@@ -10,14 +10,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.rainroute.data.RainRouteRepository
 import com.example.rainroute.travel.DeviceTravel
+import com.example.rainroute.ui.StartScreen
 import com.example.rainroute.ui.theme.RainRouteTheme
 
 class MainActivity : ComponentActivity() {
@@ -71,12 +77,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RainRouteTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    RainRouteApp(
-                        repository = repository,
-                        travel = travel,
-                        modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
-                    )
+                // Shown once when the app opens, not again when the screen is made anew.
+                var starting by rememberSaveable { mutableStateOf(true) }
+                Box(Modifier.fillMaxSize()) {
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        RainRouteApp(
+                            repository = repository,
+                            travel = travel,
+                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding).imePadding()
+                        )
+                    }
+                    if (starting) StartScreen(onFinished = { starting = false })
                 }
             }
         }

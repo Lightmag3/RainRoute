@@ -10,6 +10,7 @@ The interface is in English, with bundled DM Sans and a navy palette in light an
 
 | Part | What it does |
 |---|---|
+| Start screen | Opening the app shows the RainRoute icon on the app's background (light or dark). It pops in, then the app opens from it in a widening circle, in about a second and a half. It plays once per launch, not when the phone is turned or the theme changes. |
 | Map | The planning sheets leave a map viewport above them. In map view, drag or pinch the live map, or use zoom and recenter controls. The map stays flat and north-up. |
 | Navigation | **Plan**, **Saved** and **Profile** are labeled bottom tabs. The map landing page offers a new trip, an editable example or the last search, and a line with what the radar currently shows. The radar chip in the map header opens area conditions, distinct from a route’s rain estimate; its dot pulses while the reading is a current observation, and the reading is fetched again every five minutes. |
 | Rain on the map | **Show rain on the map** in the radar picture lays the same rain over the map as areas (light, moderate, heavy, no data), starting at the moment the picture’s slider is on. In map view a time bar says which moment is shown and has a slider through the two hours of forecast, **Play**, and a close button; with a sheet open, the radar chip says the moment instead. The areas are the outlines of the radar’s 500 m cells, placed with the corners the route server sends (`bounds`); a server that does not send them cannot offer the layer. |

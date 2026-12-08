@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's background (Background in ui/theme/Color.kt), shown before the app draws. -->
+    <color name="start_background">#F6F8FB</color>
+</resources>
