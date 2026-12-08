@@ -39,7 +39,9 @@ internal object PlaceLabels {
     private val station = Regex(stationPattern)
     private val transitLine = Regex(line)
     private val busNumber = Regex("""(?:(?:간선|지선|광역|순환|좌석|일반|Bus)\s+)?([A-Za-z]?\d+(?:-\d+)?)""")
-    private val subwayStops = Regex("""($line)\s*\(([^()>]+)\s*>\s*([^()>]+)\)""")
+    // A station may carry a second name in brackets, e.g. "잠실(송파구청)".
+    private val busStops = Regex("""[^()]*\(([^()>]+)\s*>\s*([^()>]+)\)""")
+    private val subwayStops = Regex("""($line)\s*\(([^()>]+(?:\([^()]*\))?)\s*>\s*([^()>]+(?:\([^()]*\))?)\)""")
 
     private fun lineKey(raw: String) = raw.removeSuffix("호선").toIntOrNull()
         ?.let { it.toString().padStart(2, '0') + "호선" } ?: lineAliases.getOrDefault(raw, raw)
@@ -80,6 +82,12 @@ internal object PlaceLabels {
 
     // Kakao's ride guidance often starts with the service, e.g. "4호선 (서울역 > 사당)".
     // Only use a recognized prefix; arbitrary provider guidance is not a service name.
+    // The subway line a ride is on, as a key of subwayLineColors ("02호선", "경의선", ...).
+    fun subwayLine(segment: RouteSegment): String? {
+        if (segment.type != SegmentType.SUBWAY) return null
+        return segment.description.substringBefore('(').trim().takeIf(transitLine::matches)?.let(::lineKey)
+    }
+
     fun service(segment: RouteSegment): String? {
         val prefix = segment.description.substringBefore('(').trim()
         return when (segment.type) {
@@ -93,10 +101,15 @@ internal object PlaceLabels {
         if (segment.type == SegmentType.SUBWAY) subwayStops.matchEntire(segment.description.trim())?.let {
             val key = lineKey(it.groupValues[1])
             fun station(raw: String): String {
-                val stop = raw.trim()
+                val stop = raw.substringBefore('(').trim()
                 return (stations[stop] ?: stations[stop.removeSuffix("역")])?.get(key) ?: Romanizer.place(stop)
             }
             return "${station(it.groupValues[2])} → ${station(it.groupValues[3])}"
+        }
+        if (segment.type == SegmentType.BUS) busStops.matchEntire(segment.description.trim())?.let {
+            // Kakao joins two names of one stop with a dot ("봉천사거리.봉천중앙시장").
+            fun stop(raw: String) = raw.split('.').filter(String::isNotBlank).joinToString(" / ") { Romanizer.place(it.trim()) }
+            return "${stop(it.groupValues[1])} → ${stop(it.groupValues[2])}"
         }
         return guidance(segment.description, request)
     }

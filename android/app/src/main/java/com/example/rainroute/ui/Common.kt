@@ -54,13 +54,24 @@ internal val INDOOR_COLOR = Color(0xFFA9B8CE)
 internal val RAIN_COLOR = Color(0xFF44628F)
 internal val RAIN_STRIPE_COLOR = Color(0xFFA9BEDD)
 
+// The colours the lines have on Seoul's subway maps and signs, by PlaceLabels.subwayLine.
+private val subwayLineColors = mapOf(
+    "01호선" to 0xFF0052A4, "02호선" to 0xFF00A84D, "03호선" to 0xFFEF7C1C, "04호선" to 0xFF00A5DE,
+    "05호선" to 0xFF996CAC, "06호선" to 0xFFCD7C2F, "07호선" to 0xFF747F00, "08호선" to 0xFFE6186C,
+    "09호선" to 0xFFBDB092, "경의선" to 0xFF77C4A3, "경춘선" to 0xFF0C8E72, "경강선" to 0xFF0054A6,
+    "공항철도" to 0xFF0090D2, "수인분당선" to 0xFFF5A200, "신분당선" to 0xFFD4003B, "신림선" to 0xFF6789CA,
+    "서해선" to 0xFF8FC31F, "우이신설경전철" to 0xFFB0CE18, "김포도시철도" to 0xFFA17800,
+    "용인경전철" to 0xFF509F22, "의정부경전철" to 0xFFFDA600, "인천선" to 0xFF7CA8D5,
+    "인천2호선" to 0xFFED8B00, "GTX-A" to 0xFF9A6292,
+).mapValues { Color(it.value) }
+
 internal fun isInRain(segment: RouteSegment) = !segment.covered && (segment.rainMinutes ?: 0) > 0
 
 internal fun segmentColor(segment: RouteSegment): Color = when {
     segment.covered -> INDOOR_COLOR
     isInRain(segment) -> RAIN_COLOR
     else -> when (segment.type) {
-        SegmentType.SUBWAY -> SUBWAY_COLOR
+        SegmentType.SUBWAY -> PlaceLabels.subwayLine(segment)?.let(subwayLineColors::get) ?: SUBWAY_COLOR
         SegmentType.BUS -> BUS_COLOR
         SegmentType.INDOOR_WALK -> INDOOR_COLOR
         SegmentType.WALK, SegmentType.WAIT -> WALK_COLOR
