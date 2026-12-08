@@ -43,7 +43,8 @@ internal object Romanizer {
         "공원" to "Park", "시장" to "Market", "공항" to "Airport", "시청" to "City Hall",
         "구청" to "Gu Office", "주민센터" to "Community Center", "경찰서" to "Police Station",
         "우체국" to "Post Office", "교회" to "Church", "성당" to "Cathedral", "대교" to "Bridge",
-        "사거리" to "Intersection", "삼거리" to "Junction", "광장" to "Plaza", "출구" to "Exit",
+        "사거리" to "Intersection", "삼거리" to "Junction", "광장" to "Plaza", "출입구" to "Entrance", "출구" to "Exit",
+        "후문" to "Back Gate", "정문" to "Main Gate",
         "역" to "Station", "점" to "Branch",
     )
     // A one-syllable ending only counts after at least this many syllables, so that a
@@ -60,7 +61,10 @@ internal object Romanizer {
     fun place(raw: String): String {
         if (!hangul.containsMatchIn(raw)) return raw
         val text = exit.replace(raw) { "Exit ${it.groupValues[1]}" }
-        return text.split(Regex("\\s+")).filter(String::isNotEmpty).joinToString(" ") { word(it) }
+        // A word of its own after the name ("중앙대학교 후문") is translated like an ending.
+        return text.split(Regex("\\s+")).filter(String::isNotEmpty).withIndex().joinToString(" ") { (i, part) ->
+            endings[part]?.takeIf { i > 0 && part.length > 1 } ?: word(part)
+        }
     }
 
     // An address: "서울 동작구 흑석로 84" → "Seoul Dongjak-gu Heukseok-ro 84".

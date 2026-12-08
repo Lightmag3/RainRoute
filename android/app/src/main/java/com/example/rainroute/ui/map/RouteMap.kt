@@ -135,6 +135,13 @@ internal fun RouteMap(
     // be seen. This is done again when the panel opens, folds or changes size.
     val bottomPixels = with(density) { 30.dp.roundToPx() }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
+    // The map keeps drawing in the area it had when the view grows (the panel folding away),
+    // leaving the rest blank, so it is told its new size.
+    LaunchedEffect(map, viewport) {
+        if (map == null || viewport.width <= 0 || viewport.height <= 0) return@LaunchedEffect
+        val drawn = map.viewport
+        if (drawn.width() != viewport.width || drawn.height() != viewport.height) map.setViewport(viewport.width, viewport.height)
+    }
     LaunchedEffect(map, route, coveredPixels, bottomPixels, viewport, onTrip) {
         if (map == null || viewport.height <= coveredPixels + bottomPixels) return@LaunchedEffect
         map.setPadding(0, coveredPixels, 0, bottomPixels)
