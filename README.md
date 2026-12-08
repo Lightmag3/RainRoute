@@ -79,7 +79,9 @@ To try the same UI beside an existing install on an emulator, run `./gradlew :ap
 
 ### Build an APK in GitHub Actions
 
-Open **Actions → Build Android APK → Run workflow** to build a debug APK. Android changes also trigger the workflow on pushes to `main` and on pull requests targeting `main`. Download **RainRoute-debug** from the successful run's **Artifacts** and extract `app-debug.apk`.
+Open **Actions → Build Android APK → Run workflow** to build a debug APK. Android changes also trigger the workflow on pushes to `main` and on pull requests targeting `main`.
+
+Each successful `main` build publishes `RainRoute-debug.apk` as a numbered prerelease in [GitHub Releases](https://github.com/Lightmag3/MAD-RainRoute/releases). Pull request builds make the APK available in the run's **RainRoute-debug** artifact.
 
 To connect a `main` build to the demo server and Kakao Maps, set the repository variable `RAINROUTE_BACKEND_URL` and the Actions secrets `RAINROUTE_API_KEY` and `KAKAO_NATIVE_APP_KEY`. For a consistent debug signature across builds, set `RAINROUTE_DEBUG_KEYSTORE_BASE64` to the Base64-encoded standard Android debug keystore and register its key hash for `com.example.rainroute` in Kakao Developers. Builds without that secret use the runner's generated debug signature.
 
