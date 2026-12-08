@@ -4,6 +4,7 @@ import kr.rainroute.common.config.ApiProperties
 import kr.rainroute.common.exception.ApiException
 import kr.rainroute.infrastructure.http.ProviderHttp
 import kr.rainroute.route.domain.*
+import kr.rainroute.route.validation.RoutePolicy
 import kotlin.math.*
 import org.springframework.stereotype.Component
 import tools.jackson.databind.JsonNode
@@ -19,12 +20,16 @@ class KakaoGateway(
         val query = text.trim()
         if (query.isBlank()) throw ApiException(422, "empty_query", "Enter a place name between 1 and 100 characters.")
         val addresses = addressPlaces(query, exact = true)
-        if (addresses.isNotEmpty()) return addresses
-        return keywordPlaces(query)
+        val localAddresses = addresses.filter { RoutePolicy.contains(it.point) }
+        if (localAddresses.isNotEmpty()) return localAddresses
+        val localKeywords = keywordPlaces(query, exactName = true).filter { RoutePolicy.contains(it.point) }
+        if (localKeywords.isNotEmpty()) return localKeywords
+        return addresses.ifEmpty { keywordPlaces(query, areaOnly = false, exactName = true) }
     }
 
     fun suggest(query: String): List<Place> =
         (keywordPlaces(query) + addressPlaces(query, exact = false))
+            .filter { RoutePolicy.contains(it.point) }
             .distinctBy(Place::id)
             .sortedBy { place ->
                 when {
@@ -41,10 +46,18 @@ class KakaoGateway(
         return places(get("local/search/address.json", params), true)
     }
 
-    private fun keywordPlaces(query: String): List<Place> = places(
-        get("local/search/keyword.json", mapOf("query" to query, "size" to 8, "rect" to "126.7,37.3,127.3,37.8")),
-        false,
-    )
+    private fun keywordPlaces(query: String, areaOnly: Boolean = true, exactName: Boolean = false): List<Place> {
+        val params = mapOf("query" to query, "size" to 8)
+        val search = if (areaOnly) params + ("rect" to RoutePolicy.kakaoSearchRectangle) else params
+        return places(get("local/search/keyword.json", search), address = false, exactKeyword = query.takeIf { exactName })
+    }
+
+    private fun matchesKeyword(query: String, name: String, document: JsonNode): Boolean {
+        if (name.equals(query, ignoreCase = true)) return true
+        // Kakao appends a line name to some subway stations, such as "강남역 2호선".
+        return query.endsWith("역") && document.path("category_group_code").asText() == "SW8" &&
+            name.startsWith("$query ", ignoreCase = true)
+    }
 
     fun journeys(request: JourneyRequest): List<JourneyBundle> {
         val a = request.origin; val b = request.destination
@@ -131,15 +144,16 @@ class KakaoGateway(
         return JourneyBundle(journey, legs.toList())
     }
 
-    private fun places(response: JsonNode, address: Boolean): List<Place> {
+    private fun places(response: JsonNode, address: Boolean, exactKeyword: String? = null): List<Place> {
         try {
             val result = linkedMapOf<String, Place>()
             for (d in response.required("documents")) {
                 val lat = d.required("y").asText().toDouble(); val lon = d.required("x").asText().toDouble()
-                if (lat !in 37.3..37.8 || lon !in 126.7..127.3) continue
+                if (lat !in -90.0..90.0 || lon !in -180.0..180.0) continue
                 val label = (if (address) d.path("road_address").path("address_name").asText("") else d.path("road_address_name").asText(""))
                     .ifBlank { d.required("address_name").asText() }
                 val name = (if (address) d.path("road_address").path("building_name").asText("") else d.required("place_name").asText()).ifBlank { label }
+                if (exactKeyword != null && !matchesKeyword(exactKeyword, name.trim(), d)) continue
                 val id = if (address) "address:$label" else d.required("id").asText()
                 result.putIfAbsent(id, Place(id, name, label, Point(lat, lon), "kakao"))
             }

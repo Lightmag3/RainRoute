@@ -192,8 +192,8 @@ class MadRouteService(
 
     private fun place(query: String, point: Point?): Place {
         if (point != null) return Place("picked", query, "", point, "kakao")
-        return journeys.places(query).firstOrNull()
-            ?: throw ApiException(404, "place_not_found", "Could not find ‘$query’ in the Seoul area.")
+        return journeys.place(query)
+            ?: throw ApiException(404, "place_not_found", "Could not find ‘$query’ in the Seoul area. Select a place from the suggestions.")
     }
 
     private fun findJourneys(origin: Place, destination: Place): List<JourneyBundle> {
