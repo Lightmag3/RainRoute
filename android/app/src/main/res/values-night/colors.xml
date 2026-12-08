@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- NightBackground in ui/theme/Color.kt. -->
+    <color name="start_background">#0F1622</color>
+</resources>
