@@ -77,6 +77,12 @@ The Android tests use `FakeRainRouteRepository` for mock routes without a runnin
 
 To try the same UI beside an existing install on an emulator, run `./gradlew :app:installPreview` in `android/`, then open **RainRoute Preview**. Its package (`com.example.rainroute.preview`) and accounts are separate. It uses the configured backend (by default `http://10.0.2.2:8082`), not fabricated weather. Without a `RAINROUTE_PREVIEW_MAP_KEY` registered for that package, it shows a labelled schematic with the returned route geometry. Preview instrumentation tests can be built with `-Prainroute.testBuildType=preview :app:assemblePreviewAndroidTest`.
 
+### Build an APK in GitHub Actions
+
+Open **Actions → Build Android APK → Run workflow** to build a debug APK. Android changes also trigger the workflow on pushes to `main` and on pull requests targeting `main`. Download **RainRoute-debug** from the successful run's **Artifacts** and extract `app-debug.apk`.
+
+To connect a `main` build to the demo server and Kakao Maps, set the repository variable `RAINROUTE_BACKEND_URL` and the Actions secrets `RAINROUTE_API_KEY` and `KAKAO_NATIVE_APP_KEY`. For a consistent debug signature across builds, set `RAINROUTE_DEBUG_KEYSTORE_BASE64` to the Base64-encoded standard Android debug keystore and register its key hash for `com.example.rainroute` in Kakao Developers. Builds without that secret use the runner's generated debug signature.
+
 ## Radar and replay
 
 Tap **KMA radar** beside the RainRoute badge on the map. The slider requests `GET /api/mad/radar?lead_minutes=N` in five-minute steps from 0 to 120. The frame displays the server’s `valid_at` in Seoul time, not the timestamp of the original observation.
