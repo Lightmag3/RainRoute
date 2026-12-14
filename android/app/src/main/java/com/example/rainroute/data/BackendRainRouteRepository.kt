@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 
-// Routes and place suggestions come from the route server (github.com/kyjae/rainroute-backend,
+// Routes and place suggestions come from the route server (backend/ in this repository,
 // /api/mad/*); accounts, preferences and saved routes stay on the phone.
 internal class BackendRainRouteRepository(
     context: Context,

@@ -20,7 +20,7 @@ import kotlin.math.floor
 
 // The rain engine behind /api/mad/routes: reading the KMA radar, moving the rain forward,
 // and adding up the rain a journey meets outdoors. Moved here from the Android app
-// (Lightmag3/MAD-RainRoute), whose own copy of the engine was removed.
+// (android/), whose own copy of the engine was removed.
 class RainEngineTest {
     private val dryCode: Short = -25000     // no echo
     private val maskedCode: Short = -20100  // removed by KMA's quality control

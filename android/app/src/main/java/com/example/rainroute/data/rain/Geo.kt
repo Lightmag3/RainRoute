@@ -6,7 +6,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// The rain analysis runs on the route server (github.com/kyjae/rainroute-backend). What is
+// The rain analysis runs on the route server (backend/ in this repository). What is
 // left here: a position, the error the screens show, and the line helpers the mock data uses.
 
 data class Point(val lat: Double, val lon: Double)

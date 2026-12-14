@@ -1,5 +1,7 @@
 # RainRoute
 
+**Install the app:** download `RainRoute-debug.apk` from the newest build in [Releases](https://github.com/Lightmag3/RainRoute/releases) and install it on a phone with Android 14 (API 34) or later. The app gets its routes and rain estimates from the team's demo route server (`https://rainroute.hynx.dev`), so route search works only while that server is running.
+
 RainRoute is an Android app that finds public-transit and walking routes in Seoul and ranks them by how much rain you will walk in. The [Android project](android/) calls the [Spring Boot backend](backend/), which takes the routes from Kakao and estimates the rain on each one from Korea Meteorological Administration (KMA, 기상청) radar. Accounts and saved routes are kept on the phone.
 
 It is a team project for the mobile app development course (모바일앱개발). The Android interface requests English map labels and displays Kakao station names using [Seoul Metro’s station-by-line directory](https://data.seoul.go.kr/dataList/OA-15442/S/1/datasetView.do), e.g. **Heukseok Station (Line 9)**. Other Korean place names and suggestion addresses are shown in English only: common words are translated (센터 → Center, 대학교 → University), well-known universities use their own English names, and the rest follows the Revised Romanization of Korean (e.g. **Jamsil Metropolitan Transfer Center**, **Seoul Dongjak-gu Heukseok-ro 84**). This works offline and does not change the name or coordinates used for routing. Provider instructions outside the recognized place names can still be in Korean.
@@ -81,7 +83,7 @@ To try the same UI beside an existing install on an emulator, run `./gradlew :ap
 
 Open **Actions → Build Android APK → Run workflow** to build a debug APK. Android changes also trigger the workflow on pushes to `main` and on pull requests targeting `main`.
 
-Each successful `main` build publishes `RainRoute-debug.apk` as a numbered prerelease in [GitHub Releases](https://github.com/Lightmag3/MAD-RainRoute/releases). Pull request builds make the APK available in the run's **RainRoute-debug** artifact.
+Each successful `main` build publishes `RainRoute-debug.apk` as a numbered prerelease in [GitHub Releases](https://github.com/Lightmag3/RainRoute/releases). Pull request builds make the APK available in the run's **RainRoute-debug** artifact.
 
 To connect a `main` build to the demo server and Kakao Maps, set the repository variable `RAINROUTE_BACKEND_URL` and the Actions secrets `RAINROUTE_API_KEY` and `KAKAO_NATIVE_APP_KEY`. For a consistent debug signature across builds, set `RAINROUTE_DEBUG_KEYSTORE_BASE64` to the Base64-encoded standard Android debug keystore and register its key hash for `com.example.rainroute` in Kakao Developers. Builds without that secret use the runner's generated debug signature.
 
@@ -124,6 +126,12 @@ android/app/src/debug/AndroidManifest.xml  local HTTP for debug builds
 backend/src/main/                      route API, Kakao/KMA clients, rain scoring and data
 backend/tools/                         covered-walkway data generator
 ```
+
+## Development
+
+RainRoute was developed from 2026-11-18 to 2026-12-14. The commit history here is the team's working history, with internal team notes, IDE settings and a PDF copy of the app guide removed; pull request numbers in commit messages refer to that working repository.
+
+AI coding tools were used during development: Claude Code (Anthropic), GitHub Copilot and OpenAI Codex. Commits authored by `Claude` or `Copilot App`, commits with a `Co-authored-by` line naming them, and the `codex/…` branches merged by pull request were made with these tools.
 
 ## Data sources and credits
 

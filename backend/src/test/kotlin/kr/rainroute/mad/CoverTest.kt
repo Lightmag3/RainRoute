@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.cos
 
-// Moved here from the Android app (Lightmag3/MAD-RainRoute), whose own copy of the engine was removed.
+// Moved here from the Android app (android/), whose own copy of the engine was removed.
 class CoverTest {
     private val a = Point(37.50, 127.00)
     private val metersPerDegreeLat = 111195.0

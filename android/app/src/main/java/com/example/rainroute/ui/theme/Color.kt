@@ -2,7 +2,7 @@ package com.example.rainroute.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Style C, "Navy Umbrella": a soft muted navy on a cool off-white.
+// "Navy Umbrella": a soft muted navy on a cool off-white.
 
 // Light theme
 val Navy = Color(0xFF44628F)

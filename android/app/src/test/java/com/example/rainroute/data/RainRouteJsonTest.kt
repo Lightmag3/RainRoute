@@ -13,7 +13,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 // What the app sends to the route server and reads back, in the server's snake_case JSON
-// (github.com/kyjae/rainroute-backend, /api/mad/*), and how saved routes are stored.
+// (the route server in backend/, /api/mad/*), and how saved routes are stored.
 class RainRouteJsonTest {
 
     // Shaped like the server's answer: Jackson writes every field, null ones included.

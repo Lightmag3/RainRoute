@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-// Moved here from the Android app (Lightmag3/MAD-RainRoute), whose own copy of the engine was removed.
+// Moved here from the Android app (android/), whose own copy of the engine was removed.
 class RouteBuildingTest {
     // About 100 m north of the previous point.
     private fun north(from: Point, steps: Int) = Point(from.lat + steps * 0.0009, from.lon)

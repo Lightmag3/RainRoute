@@ -2,7 +2,7 @@
 
 서울 지역의 도보·대중교통 경로를 조회하고 기상청 레이더로 경로별 비 노출을 비교하는 Kotlin Spring Boot 서버입니다.
 
-팀 서버는 `Lightmag3/MAD-RainRoute`의 `backend/`에서 관리합니다. 서버 수정과 실행에 이 디렉터리를 사용합니다.
+팀 서버는 `Lightmag3/RainRoute`의 `backend/`에서 관리합니다. 서버 수정과 실행에 이 디렉터리를 사용합니다.
 
 ## 서버 실행
 
