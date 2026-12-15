@@ -129,9 +129,9 @@ backend/tools/                         covered-walkway data generator
 
 ## Development
 
-RainRoute was developed from 2026-11-18 to 2026-12-14. The commit history here is the team's working history, with internal team notes, IDE settings and a PDF copy of the app guide removed; pull request numbers in commit messages refer to that working repository.
+RainRoute was developed from 2026-11-18 to 2026-12-14. The commit history here is the team's working history, with internal team notes, IDE settings and a PDF copy of the app guide removed, and personal and machine-local e-mail addresses in the commit records replaced with GitHub no-reply addresses; pull request numbers in commit messages refer to that working repository.
 
-AI coding tools were used during development: Claude Code (Anthropic) and GitHub Copilot. Commits authored by `Claude` or `Copilot App`, and commits with a `Co-authored-by` line naming them, were made with these tools.
+AI coding tools were used during development: Claude Code (Anthropic) and GitHub Copilot. Commits made with these tools are recorded under the team member who used them; the tools' own author names, co-author lines and session links were taken out of the commit records.
 
 ## Data sources and credits
 
